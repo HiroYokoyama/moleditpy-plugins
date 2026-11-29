@@ -3726,7 +3726,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "Tblite Calculator",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_tblite_calculator",
@@ -3737,17 +3737,17 @@
     "dependencies": [
       "tblite"
     ],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_tblite_calculator/releases/download/v0.1.0/tblite_calculator_0.1.0.zip",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_tblite_calculator/releases/download/v0.1.1/tblite_calculator_0.1.1.zip",
     "lastUpdated": "2026-11-29",
-    "sha256": "51e8a683729368ed76b99e84cf1c59e6fba00febe8814a731457ebefbf78cf1b",
+    "sha256": "c52786d96a3b831dd6a4341caef0f15a97f062e507214eabcd4d15fe0f0e8c15",
     "firstAppeared": "2026-11-29",
-    "supported_python_version": ">=3.10, <3.15",
+    "supported_python_version": ">=3.9, <3.15",
     "supported_os": [
       "Windows",
       "macOS",
       "Linux",
       "WSL"
     ],
-    "license": "NOASSERTION"
+    "license": "LGPL-3.0-or-later"
   }
 ]
