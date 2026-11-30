@@ -2324,7 +2324,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "VASP Input Generator",
-    "version": "0.11.1",
+    "version": "0.12.0",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_vasp_input_generator",
@@ -2338,9 +2338,9 @@
       "pyvista",
       "rdkit"
     ],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_vasp_input_generator/releases/download/v0.11.1/vasp_input_generator_0.11.1.zip",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_vasp_input_generator/releases/download/v0.12.0/vasp_input_generator_0.12.0.zip",
     "lastUpdated": "2026-11-30",
-    "sha256": "c0aecff7a78a6a9e48d14ecc56b02a0b4a8c8902cd63e3867534635dee6546ba",
+    "sha256": "79e8f428ddc10492a80524a600528b7caacf8580c87e0ece6c006b51275657e7",
     "firstAppeared": "2026-08-05",
     "supported_python_version": ">=3.9, <3.15",
     "supported_os": [
