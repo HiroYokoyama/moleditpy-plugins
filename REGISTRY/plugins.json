@@ -3749,5 +3749,35 @@
       "WSL"
     ],
     "license": "LGPL-3.0-or-later"
+  },
+  {
+    "id": "cell_editor",
+    "visible": true,
+    "supported_moleditpy_version": ">=5.0.0, <6.0.0",
+    "name": "Cell Editor",
+    "version": "0.1.1",
+    "author": "HiroYokoyama",
+    "authorUrl": "https://github.com/HiroYokoyama",
+    "projectUrl": "https://github.com/HiroYokoyama/moleditpy_cell_editor",
+    "description": "Edit the current molecule as a crystal: cell parameters, space-group symmetry, symmetry operations and elements, and direct atom dragging.",
+    "tags": [
+      "Structure",
+      "Utility"
+    ],
+    "dependencies": [
+      "spglib"
+    ],
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_cell_editor/releases/download/v0.1.1/cell_editor_0.1.1.zip",
+    "lastUpdated": "2026-11-30",
+    "sha256": "b43ce5dbb646633ed4ab89525bf4bb2cef8c889b2710773a8d9c717ce41e16f6",
+    "firstAppeared": "2026-11-30",
+    "supported_python_version": ">=3.10, <3.15",
+    "supported_os": [
+      "Windows",
+      "macOS",
+      "Linux",
+      "WSL"
+    ],
+    "license": "GPL-3.0-or-later"
   }
 ]
