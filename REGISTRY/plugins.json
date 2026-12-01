@@ -3177,7 +3177,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "Atom Index Mapper",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_atom_index_mapper",
@@ -3187,9 +3187,9 @@
       "DFT"
     ],
     "dependencies": [],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_atom_index_mapper/releases/download/v0.1.0/atom_index_mapper_0.1.0.zip",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_atom_index_mapper/releases/download/v0.2.0/atom_index_mapper_0.2.0.zip",
     "lastUpdated": "2026-12-01",
-    "sha256": "904ab09f8ed53c47edce9c3a68530b1cbe0e99dea1bd939a128538b08364bbc9",
+    "sha256": "1a9310d60e998a5b1d281e794145c0b093c07e9ae6c8c4eeb62b11831b318007",
     "firstAppeared": "2026-11-20",
     "supported_python_version": ">=3.10, <3.15",
     "supported_os": [
