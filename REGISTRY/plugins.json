@@ -3205,7 +3205,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "Reaction Energy Diagram",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_energy_diagram",
@@ -3217,9 +3217,9 @@
     "dependencies": [
       "matplotlib"
     ],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_energy_diagram/releases/download/v0.1.0/energy_diagram_0.1.0.zip",
-    "lastUpdated": "2026-12-01",
-    "sha256": "948e601bd72b1079b89af556933a953253d8a68a404160afb581153b95c18058",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_energy_diagram/releases/download/v0.2.0/energy_diagram_0.2.0.zip",
+    "lastUpdated": "2026-12-03",
+    "sha256": "f878d7a86529046b2926fb45e90bf3bcae72c502855eff06e4778f820e3ac750",
     "firstAppeared": "2026-11-20",
     "supported_python_version": ">=3.10, <3.15",
     "supported_os": [
