@@ -111,6 +111,11 @@ class TestVectorViewerPlugin:
     def test_reverse_unchecked_by_default(self, win):
         assert not win.reverse_chk.isChecked()
 
+    def test_anchor_and_position_defaults(self, win):
+        assert win.anchor_combo.currentData() == "mass"
+        assert win.place_combo.currentData() == "center"
+        assert win.width_spin.value() == 0.15
+
     def test_transparent_export_checked_by_default(self, win):
         assert win.trans_chk.isChecked()
 
@@ -394,4 +399,36 @@ def test_close_then_reopen_restores_arrow(qapp):
     assert widget.vis_actor is None
     widget.show()
     assert widget.vis_actor is not None
+    widget.close()
+
+
+def test_anchor_and_position_choices_move_the_arrow(qapp, monkeypatch):
+    calls = []
+    real_arrow = _vector_real.pv.Arrow
+
+    def recording_arrow(**kwargs):
+        calls.append(kwargs)
+        return real_arrow(**kwargs)
+
+    monkeypatch.setattr(_vector_real.pv, "Arrow", recording_arrow)
+    from types import SimpleNamespace
+
+    coords = [(0, 0, 0), (4, 0, 0)]
+    molecule = _real_mol(coords)
+    # Each redraw reads the positions again, so not a one-shot side_effect list.
+    molecule.GetConformer.return_value.GetAtomPosition.side_effect = (
+        lambda i: SimpleNamespace(x=coords[i][0], y=coords[i][1], z=coords[i][2])
+    )
+    widget = _vector_real.VectorViewerPlugin(_real_ctx(molecule))
+    widget.vec_input.setText("0 0 2")
+    widget.update_visualization()
+    _np.testing.assert_allclose(calls[-1]["start"], [2, 0, -1])
+    widget.place_combo.setCurrentIndex(
+        [widget.place_combo.itemData(i) for i in range(widget.place_combo.count())].index("tail")
+    )
+    _np.testing.assert_allclose(calls[-1]["start"], [2, 0, 0])
+    widget.anchor_combo.setCurrentIndex(
+        [widget.anchor_combo.itemData(i) for i in range(widget.anchor_combo.count())].index("origin")
+    )
+    _np.testing.assert_allclose(calls[-1]["start"], [0, 0, 0])
     widget.close()

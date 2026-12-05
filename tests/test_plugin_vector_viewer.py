@@ -98,14 +98,77 @@ class TestVectorViewerGetCom:
             fn(s)
 
 
+with mock_optional_imports():
+    _MOD = load_plugin(VECTOR_PATH)
+
+
+class TestVectorViewerGetAnchor:
+    def _fn(self):
+        return extract_function(
+            VECTOR_PATH, "VectorViewerPlugin", "get_anchor",
+            extra_globals={"np": np, "logging": logging},
+        )
+
+    def _self(self, mode, coords, numbers=None):
+        s = MagicMock()
+        s.anchor_combo.currentData.return_value = mode
+        mol = MagicMock()
+        mol.GetNumAtoms.return_value = len(coords)
+        numbers = numbers or [1] * len(coords)
+        mol.GetAtoms.return_value = [
+            SimpleNamespace(GetAtomicNum=lambda n=n: n) for n in numbers
+        ]
+        conf = mol.GetConformer.return_value
+        conf.GetAtomPosition.side_effect = lambda i: SimpleNamespace(
+            x=coords[i][0], y=coords[i][1], z=coords[i][2]
+        )
+        s.context.current_molecule = mol
+        s.get_com.return_value = np.array([7.0, 7.0, 7.0])
+        return s
+
+    def test_center_of_mass_uses_get_com(self):
+        s = self._self("mass", [(0, 0, 0)])
+        assert np.allclose(self._fn()(s), [7.0, 7.0, 7.0])
+
+    def test_centroid(self):
+        s = self._self("centroid", [(0, 0, 0), (0, 0, 9)], numbers=[8, 1])
+        assert np.allclose(self._fn()(s), [0.0, 0.0, 4.5])
+
+    def test_center_of_nuclear_charge(self):
+        s = self._self("charge", [(0, 0, 0), (0, 0, 9)], numbers=[8, 1])
+        assert np.allclose(self._fn()(s), [0.0, 0.0, 1.0])
+
+    def test_origin(self):
+        s = self._self("origin", [(5, 5, 5)])
+        assert np.allclose(self._fn()(s), [0.0, 0.0, 0.0])
+
+    def test_no_molecule_is_the_origin(self):
+        s = self._self("centroid", [])
+        s.context.current_molecule = None
+        assert np.allclose(self._fn()(s), [0.0, 0.0, 0.0])
+
+    def test_conformer_error_is_rejected(self):
+        s = self._self("centroid", [(0, 0, 0)])
+        s.context.current_molecule.GetConformer.side_effect = RuntimeError("none")
+        with pytest.raises(ValueError):
+            self._fn()(s)
+
+
 class TestVectorViewerUpdateVisualization:
     def _fn(self, pv_mock):
         return extract_function(
             VECTOR_PATH, "VectorViewerPlugin", "update_visualization",
-            extra_globals={"np": np, "pv": pv_mock, "logging": logging},
+            extra_globals={
+                "np": np,
+                "pv": pv_mock,
+                "logging": logging,
+                "arrow_start": _MOD.arrow_start,
+                "arrow_proportions": _MOD.arrow_proportions,
+            },
         )
 
-    def _self(self, text, scale=1.0, reverse=False, com=(0.0, 0.0, 0.0)):
+    def _self(self, text, scale=1.0, reverse=False, com=(0.0, 0.0, 0.0),
+              placement="center", width=0.15):
         s = MagicMock()
         s.vec_input.text.return_value = text
         s.reverse_chk.isChecked.return_value = reverse
@@ -113,7 +176,9 @@ class TestVectorViewerUpdateVisualization:
         s.res_spin.value.return_value = 20
         s.opacity_spin.value.return_value = 0.5
         s.arrow_color.name.return_value = "#00ff00"
-        s.get_com.return_value = np.array(com)
+        s.get_anchor.return_value = np.array(com)
+        s.place_combo.currentData.return_value = placement
+        s.width_spin.value.return_value = width
         s.vis_actor = None
         s._actor_plotter = None
         s._molecule = s.context.current_molecule
@@ -167,6 +232,36 @@ class TestVectorViewerUpdateVisualization:
         assert s.context.plotter.add_mesh.call_args.kwargs["name"] == \
             "vector_viewer_arrow"
         s.context.plotter.render.assert_called_once()
+
+    def test_tail_at_anchor_starts_there(self):
+        pv_mock = MagicMock()
+        fn = self._fn(pv_mock)
+        fn(self._self("0 0 2", com=(1.0, 1.0, 1.0), placement="tail"))
+        assert np.allclose(pv_mock.Arrow.call_args.kwargs["start"], [1.0, 1.0, 1.0])
+
+    def test_head_at_anchor_ends_there(self):
+        pv_mock = MagicMock()
+        fn = self._fn(pv_mock)
+        fn(self._self("0 0 2", placement="head"))
+        assert np.allclose(pv_mock.Arrow.call_args.kwargs["start"], [0.0, 0.0, -2.0])
+
+    def test_reversed_centered_arrow_keeps_its_middle(self):
+        pv_mock = MagicMock()
+        fn = self._fn(pv_mock)
+        fn(self._self("0 0 2", reverse=True))
+        kwargs = pv_mock.Arrow.call_args.kwargs
+        assert np.allclose(kwargs["start"], [0.0, 0.0, 1.0])
+        assert np.allclose(kwargs["direction"], [0.0, 0.0, -2.0])
+
+    def test_width_stays_fixed_in_angstrom(self):
+        pv_mock = MagicMock()
+        fn = self._fn(pv_mock)
+        radii = []
+        for text in ("0 0 1", "0 0 6"):
+            fn(self._self(text, width=0.2))
+            k = pv_mock.Arrow.call_args.kwargs
+            radii.append(k["shaft_radius"] * k["scale"])
+        assert np.allclose(radii, [0.1, 0.1])
 
     def test_reverse_flips_direction(self):
         pv_mock = MagicMock()

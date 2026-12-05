@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (
     QSpinBox,
     QDoubleSpinBox,
     QCheckBox,
+    QComboBox,
     QPushButton,
     QFileDialog,
     QMessageBox,
@@ -22,10 +23,45 @@ import pyvista as pv
 
 # --- Plugin Metadata ---
 PLUGIN_NAME = "Vector Viewer"
-PLUGIN_VERSION = "2026.10.19"
+PLUGIN_VERSION = "2026.12.05"
 PLUGIN_SUPPORTED_MOLEDITPY_VERSION = ">=5.0.0, <6.0.0"
 PLUGIN_AUTHOR = "HiroYokoyama"
 PLUGIN_DESCRIPTION = "Visualizes vectors (e.g. dipole moment) and exports PNGs."
+
+#: Points the arrow can be anchored to, as (key, label).
+ANCHORS = (
+    ("mass", "Center of mass"),
+    ("centroid", "Geometric centroid"),
+    ("charge", "Center of nuclear charge"),
+    ("origin", "Coordinate origin"),
+)
+#: Which part of the arrow sits on the anchor, as (key, label).
+PLACEMENTS = (
+    ("center", "Arrow centered on anchor"),
+    ("tail", "Tail at anchor"),
+    ("head", "Head at anchor"),
+)
+
+
+def arrow_start(anchor, scaled_vec, placement):
+    """Where the arrow starts so that ``placement`` of it sits on ``anchor``."""
+    if placement == "tail":
+        return anchor
+    if placement == "head":
+        return anchor - scaled_vec
+    return anchor - scaled_vec / 2
+
+
+def arrow_proportions(length, width):
+    """pyvista.Arrow fractions for a shaft ``width`` Angstrom thick."""
+    shaft = width / 2.0
+    tip_radius = shaft * 2.2
+    tip_length = min(0.35 * length, tip_radius * 2.5)
+    return {
+        "shaft_radius": min(shaft / length, 0.3),
+        "tip_radius": min(tip_radius / length, 0.6),
+        "tip_length": tip_length / length,
+    }
 
 
 class VectorViewerPlugin(QWidget):
@@ -123,6 +159,38 @@ class VectorViewerPlugin(QWidget):
         self.color_btn.clicked.connect(self.choose_color)
         app_layout.addWidget(self.color_btn, 3, 1)
 
+        # Anchor and position
+        app_layout.addWidget(QLabel("Anchor:"), 4, 0)
+        self.anchor_combo = QComboBox()
+        for key, label in ANCHORS:
+            self.anchor_combo.addItem(label, key)
+        self.anchor_combo.setToolTip(
+            "The point the arrow is placed relative to. For a charged molecule "
+            "the dipole itself depends on the origin it was computed about."
+        )
+        self.anchor_combo.currentIndexChanged.connect(self.update_visualization)
+        app_layout.addWidget(self.anchor_combo, 4, 1)
+
+        app_layout.addWidget(QLabel("Position:"), 5, 0)
+        self.place_combo = QComboBox()
+        for key, label in PLACEMENTS:
+            self.place_combo.addItem(label, key)
+        self.place_combo.currentIndexChanged.connect(self.update_visualization)
+        app_layout.addWidget(self.place_combo, 5, 1)
+
+        # Width
+        app_layout.addWidget(QLabel("Width:"), 6, 0)
+        self.width_spin = QDoubleSpinBox()
+        self.width_spin.setRange(0.02, 1.0)
+        self.width_spin.setSingleStep(0.02)
+        self.width_spin.setValue(0.15)
+        self.width_spin.setSuffix(" \u00c5")
+        self.width_spin.setToolTip(
+            "Shaft thickness. It stays the same however long the arrow is."
+        )
+        self.width_spin.valueChanged.connect(self.update_visualization)
+        app_layout.addWidget(self.width_spin, 6, 1)
+
         app_group.setLayout(app_layout)
         main_layout.addWidget(app_group)
 
@@ -177,6 +245,36 @@ class VectorViewerPlugin(QWidget):
                 raise ValueError("The molecule needs finite 3D coordinates and atomic masses") from _e
         return np.array([0.0, 0.0, 0.0])
 
+    def get_anchor(self):
+        """The point chosen in Anchor, for the current molecule."""
+        mode = self.anchor_combo.currentData() or "mass"
+        if mode == "origin":
+            return np.array([0.0, 0.0, 0.0])
+        if mode == "mass":
+            return self.get_com()
+        rd_mol = self.context.current_molecule
+        if not rd_mol or rd_mol.GetNumAtoms() == 0:
+            return np.array([0.0, 0.0, 0.0])
+        try:
+            conf = rd_mol.GetConformer()
+            positions = [conf.GetAtomPosition(i) for i in range(rd_mol.GetNumAtoms())]
+            coords = np.array([[p.x, p.y, p.z] for p in positions])
+            if mode == "charge":
+                weights = np.array(
+                    [atom.GetAtomicNum() for atom in rd_mol.GetAtoms()], dtype=float
+                )
+            else:
+                weights = np.ones(len(coords))
+            if (
+                len(weights) != len(coords)
+                or not np.all(np.isfinite(coords))
+                or weights.sum() <= 0
+            ):
+                raise ValueError("Molecule coordinates or atoms are invalid")
+            return np.average(coords, axis=0, weights=weights)
+        except (RuntimeError, AttributeError, IndexError, TypeError, ValueError) as _e:
+            raise ValueError("The molecule needs finite 3D coordinates") from _e
+
     def _clear_arrow(self):
         actor, self.vis_actor = self.vis_actor, None
         plotter = self._actor_plotter or self.context.plotter
@@ -198,14 +296,14 @@ class VectorViewerPlugin(QWidget):
             self.validation_label.setText("Molecule changed. Enter its vector to display it.")
         elif self.vis_actor is not None:
             try:
-                anchor = self.get_com()
+                anchor = self.get_anchor()
                 if self._anchor is not None and not np.allclose(anchor, self._anchor):
                     self.update_visualization()
             except ValueError:
                 self._clear_arrow()
 
     def update_visualization(self):
-        """Draw exactly three finite vector components, centered at molecular COM."""
+        """Draw exactly three finite vector components at the chosen anchor."""
         if self.vis_actor is not None and self._molecule is not self.context.current_molecule:
             self._check_molecule()
             return
@@ -235,11 +333,13 @@ class VectorViewerPlugin(QWidget):
             if magnitude < 1e-6:
                 self._clear_arrow()
                 return
-            anchor = self.get_com()
-            arrow = pv.Arrow(start=anchor - scaled_vec / 2, direction=scaled_vec,
-                             scale=magnitude, tip_length=0.2, tip_radius=0.1,
-                             shaft_radius=0.04, shaft_resolution=self.res_spin.value(),
-                             tip_resolution=self.res_spin.value())
+            anchor = self.get_anchor()
+            placement = self.place_combo.currentData() or "center"
+            arrow = pv.Arrow(start=arrow_start(anchor, scaled_vec, placement),
+                             direction=scaled_vec, scale=magnitude,
+                             shaft_resolution=self.res_spin.value(),
+                             tip_resolution=self.res_spin.value(),
+                             **arrow_proportions(magnitude, self.width_spin.value()))
             self._clear_arrow()
             self.vis_actor = plotter.add_mesh(arrow, color=self.arrow_color.name(),
                                              opacity=self.opacity_spin.value(), name="vector_viewer_arrow")
