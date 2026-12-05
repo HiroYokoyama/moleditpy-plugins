@@ -963,7 +963,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "Vector Viewer",
-    "version": "2026.10.19",
+    "version": "2026.12.05",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "description": "Visualizes vectors (e.g. dipole moment) and exports PNGs.",
@@ -977,8 +977,8 @@
       "pyvista"
     ],
     "downloadUrl": "../plugins/Vector_Viewer/vector_viewer.py",
-    "lastUpdated": "2026-10-19",
-    "sha256": "e577be25dae4978f5a88c389490ba3aaeffcc59e798d0db07f7a8a5e2298471c",
+    "lastUpdated": "2026-12-05",
+    "sha256": "458b9df4df1befc8a9015bc7bc888e393c337386da506d5ad5f8127d0a093271",
     "firstAppeared": "2025-12-31",
     "supported_python_version": ">=3.9, <3.15",
     "supported_os": [
