@@ -15,7 +15,7 @@ how they relate.
 
 | Interface | Provider | Kind | Version | Authentication |
 | --- | --- | --- | --- | --- |
-| Trajectory hub and reader table | Large System Viewer | Attributes on the main window | `api_version = 1` | None (same process) |
+| Trajectory hub and reader table | Large System Viewer | Attributes on the main window | `api_version = 1`; stable from LSV 1.0.0 | None (same process) |
 | `moleditpy_trajectory` molecule property | Large System Viewer | JSON on the RDKit molecule | `api_version` key, `1` | None |
 | `moleditpy_cell` molecule property | Cell tools (no single owner) | JSON on the RDKit molecule | None | None |
 | `submit_file()` / `submit_job()` | Job Manager | Module functions found through the plugin list | None (name and signature are the contract) | None (same process) |
@@ -25,7 +25,7 @@ how they relate.
 | MCP server | MCP Server | MCP Streamable HTTP on `127.0.0.1` | MCP protocol version negotiated | Bearer token |
 | Web monitor | Job Manager | Read-only HTTP page on `127.0.0.1` | None | Its own token |
 
-Versions examined: Large System Viewer 0.6.1 (`3e7526d`), MD Trajectory Viewer
+Versions examined: Large System Viewer 0.6.1 (`3e7526d`; 1.0.0 since, with no code change), MD Trajectory Viewer
 0.1.1 (`1566b09`), Job Manager 3.21.2 (`60c7760`), Job Server 1.10.0 (`c313cd7`),
 MCP Server 3.0.0 (`e279913`), Cell Editor 0.3.0 (`99a0fb7`), periodic-shared
 (`a00c7ae`).
@@ -34,6 +34,10 @@ MCP Server 3.0.0 (`e279913`), Cell Editor 0.3.0 (`99a0fb7`), periodic-shared
 
 Reference: `moleditpy_large_system_viewer/docs/TRAJECTORY_API.md`; code in
 `large_system_viewer/api.py`.
+
+**Stability.** From LSV 1.0.0, version 1 is frozen. Patch releases only fix bugs,
+minor releases only add, and removing or changing anything needs a new major
+version. `TRAJECTORY_API.md` section 8 lists what is covered.
 
 **Finding it.** Two attributes on the host's main window. Callers use `getattr`
 and import nothing from the provider, so either plugin may load first.
@@ -103,13 +107,19 @@ There is no single owner. Each repository defines the constant `CELL_PROPERTY` (
 | Write | Cell Editor (`cell_editor/host.py`), MD System Builder (`cellmeta.py`), Gaussian Result Analyzer (`gui.py`), and the LAMMPS / GROMACS / OpenMM input generators when they hand a structure back |
 | Read | Large System Viewer (`system.py`), LAMMPS / GROMACS / OpenMM input generators, Force Field Builder, Trajectory Analysis, periodic-shared (`cell_model.py`, used by the Gaussian and VASP input generators) |
 
-The host does not know about either property. It saves the 3D molecule in projects
-with `Mol.ToBinary()` and does not set RDKit's pickle-property options, so whether a
-molecule-level property survives save and undo depends on RDKit's default pickle
-settings. No plugin calls `Chem.SetDefaultPickleProperties`, and the GROMACS input
-generator's `CLAUDE.md` forbids it.
-The Trajectory API and the GROMACS input generator keep their state through the
-host's save/load handlers rather than relying on the property.
+The host does not interpret either property. Undo/redo snapshots and project files
+store the 3D molecule with `Mol.ToBinary()`:
+
+- Up to MoleditPy 5.3.6, the default pickle options were used, and these drop
+  molecule properties. An undo, or saving and reopening a project, lost the cell.
+- From the next release, the host stores molecule properties too
+  (`PropertyPickleOptions.MolProps`, python_molecular_editor#218). Atom properties
+  are still not stored that way; the host keeps `_original_atom_id` separately.
+
+No plugin calls `Chem.SetDefaultPickleProperties`, and the GROMACS input
+generator's `CLAUDE.md` forbids it. The Trajectory API and the GROMACS input
+generator keep their own state through the host's save/load handlers, so they do
+not depend on the property surviving.
 
 ### Host-owned atom properties
 
@@ -271,7 +281,7 @@ listed because a change on the provider's side breaks them without any API notic
 
 | Caller | Provider | What it relies on |
 | --- | --- | --- |
-| ORCA Result Analyzer (Python and Rust), `nics_bridge.py` | ORCA NICS Analyzer | Finds the module by `PLUGIN_NAME == "ORCA NICS Analyzer"` in the plugin list, falling back to `sys.modules`. Calls `open_file` or the private `_open_file(path, context)` with the private `_context`; otherwise triggers the provider's menu action. |
+| ORCA Result Analyzer (Python and Rust), `nics_bridge.py` | ORCA NICS Analyzer | Finds the module by `PLUGIN_NAME == "ORCA NICS Analyzer"` in the plugin list, falling back to `sys.modules`. Calls `open_file(path, context)`, public since NICS Analyzer 0.8.2 (older NICS releases only have the private `_open_file`, which it falls back to). It still passes the provider's private `_context`, which `open_file` no longer needs. Without a file it triggers the provider's menu action. |
 | MD System Builder and Slab Builder (`cif_viewer_link.py`), and the structure panels in the CP2K, Quantum ESPRESSO, VASP, LAMMPS, GROMACS and OpenMM generators | CIF Viewer | Scans `mw.plugin_manager.plugin_windows` for a window whose key contains "cif" and "viewer", falling back to a widget class named `CifViewerWidget`, and reads its `.structure` attribute. |
 | Job Manager `result_view.py` | Any plugin | Opens result files through the host's `plugin_manager.file_openers` registry, which is the host's API, not a plugin's. |
 
