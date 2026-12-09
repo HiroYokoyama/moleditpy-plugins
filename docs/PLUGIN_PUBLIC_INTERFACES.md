@@ -308,7 +308,12 @@ loaded in the CIF Viewer panel. The documentation is the docstring of
 
 - `api_version` is `1`.
 - `structure()` returns the panel's `CifStructure`, or None when nothing is loaded.
+  It is the same object the panel uses, so callers must not modify it.
 - `path()` returns the loaded file, or None.
+
+The panel keeps its structure until another file is loaded: a new document
+(File > New) clears only the panel's overlays, and `structure()` still returns
+the last CIF. The old window scan behaved the same.
 
 The contract covers these structure fields: `name`, `lattice`, `cell_lengths`,
 `cell_angles`, `space_group` and `is_asymmetric_unit_only`, plus `atoms` with
@@ -316,13 +321,22 @@ The contract covers these structure fields: `name`, `lattice`, `cell_lengths`,
 
 A reloaded CIF Viewer replaces the object, and the old one stops answering.
 
-Callers check `api_version`, then call `structure()`. These callers use the API
-first and fall back to the old window scan (listed below) for older CIF Viewers:
+Callers use the API only when `api_version` is an `int` (not a `bool`) of 1 or
+more, then call `structure()`; any other value means an older CIF Viewer.
+These callers use the API first and fall back to the old window scan (listed
+below) for older CIF Viewers:
 
 - periodic-shared `find_cif_viewer_widget` from 1.4.0, so the CP2K, Quantum
-  ESPRESSO, VASP, Gaussian Pro, GROMACS and OpenMM generators;
+  ESPRESSO, VASP, Gaussian Pro, GROMACS and OpenMM generators (1.4.0 compares
+  `api_version >= 1` without the type check; 1.4.1 adds it);
 - MD System Builder and Slab Builder (`cif_viewer_link.py`);
 - the LAMMPS generator (`cell.find_cif_viewer`).
+
+Checked on 2026-12-09 in a running MoleditPy window with CIF Viewer 2.1.0 and
+SrTiO3.cif. The VASP, GROMACS, OpenMM, LAMMPS, Slab Builder and MD System
+Builder lookups all received the viewer's own structure through the API. The
+Slab Builder dialog built its bulk cell from it. With the attribute removed,
+the window scan still found the panel.
 
 ## Informal cross-plugin links
 
@@ -332,7 +346,7 @@ listed because a change on the provider's side breaks them without any API notic
 | Caller | Provider | What it relies on |
 | --- | --- | --- |
 | ORCA Result Analyzer (Python and Rust), `nics_bridge.py` | ORCA NICS Analyzer | Finds the module by `PLUGIN_NAME == "ORCA NICS Analyzer"` in the plugin list, falling back to `sys.modules`. Python analyzer 5.4.1 and later call the public `open_file(path)` (NICS Analyzer 0.8.2 and later) and read nothing private, falling back to the private `_open_file(path, _context)` for older NICS releases. The Rust analyzer still calls `open_file(path, _context)`, passing the provider's private `_context`. Without a file it triggers the provider's menu action. |
-| MD System Builder and Slab Builder (`cif_viewer_link.py`), and the structure panels in the CP2K, Quantum ESPRESSO, VASP, LAMMPS, GROMACS and OpenMM generators | CIF Viewer before 2.1.0 | Fallback only, after the CIF Viewer API above. Scans `mw.plugin_manager.plugin_windows` for a window whose key contains "cif" and "viewer", falling back to a widget class named `CifViewerWidget`, and reads its `.structure` attribute. |
+| MD System Builder and Slab Builder (`cif_viewer_link.py`), the LAMMPS generator (`cell.py`), and the structure panels in the CP2K, Quantum ESPRESSO, VASP, Gaussian Pro, GROMACS and OpenMM generators | CIF Viewer before 2.1.0 | Fallback only, after the CIF Viewer API above. Scans `mw.plugin_manager.plugin_windows` for a window whose key contains "cif" and "viewer", falling back to a widget class named `CifViewerWidget`, and reads its `.structure` attribute. |
 | Job Manager `result_view.py` | Any plugin | Opens result files through the host's `plugin_manager.file_openers` registry, which is the host's API, not a plugin's. |
 
 ## Plugins with no public interface
