@@ -3778,5 +3778,34 @@
       "WSL"
     ],
     "license": "GPL-3.0-or-later"
+  },
+  {
+    "id": "md_trajectory_viewer",
+    "visible": true,
+    "supported_moleditpy_version": ">=5.0.0, <6.0.0",
+    "name": "MD Trajectory Viewer",
+    "version": "0.1.0",
+    "author": "HiroYokoyama",
+    "authorUrl": "https://github.com/HiroYokoyama",
+    "projectUrl": "https://github.com/HiroYokoyama/moleditpy_md_trajectory_viewer",
+    "description": "Plays GROMACS XTC/TRR and CHARMM/NAMD/OpenMM DCD trajectories with their GRO or PDB structure in the Large System Viewer (0.6.0 or later required). Pure Python readers, no GROMACS or MDAnalysis needed; the readers are shared with other plugins through the moleditpy_trajectory API.",
+    "tags": [
+      "MD",
+      "Visualization",
+      "File"
+    ],
+    "dependencies": [],
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_md_trajectory_viewer/releases/download/v0.1.0/md_trajectory_viewer_0.1.0.zip",
+    "lastUpdated": "2026-12-09",
+    "sha256": "50b3d2d17654b9fe9b0fb509074f5e966ba560f5dc02e9f098297f1449b07d01",
+    "firstAppeared": "2026-12-09",
+    "supported_python_version": ">=3.10, <3.15",
+    "supported_os": [
+      "Windows",
+      "macOS",
+      "Linux",
+      "WSL"
+    ],
+    "license": "LGPL-3.0-or-later"
   }
 ]
