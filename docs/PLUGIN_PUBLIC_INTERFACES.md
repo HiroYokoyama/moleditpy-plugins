@@ -19,6 +19,7 @@ how they relate.
 | `moleditpy_trajectory` molecule property | Large System Viewer | JSON on the RDKit molecule | `api_version` key, `1` | None |
 | `moleditpy_cell` molecule property | Cell tools (no single owner) | JSON on the RDKit molecule | `version` key, `1`; a missing key means 1 | None |
 | CIF Viewer API | CIF Viewer | Attribute on the main window | `api_version = 1`, from CIF Viewer 2.1.0 | None (same process) |
+| `open_file(path)` | ORCA NICS Analyzer | Module function found through the plugin list | None (name and signature are the contract), from NICS Analyzer 0.8.2 | None (same process) |
 | `submit_file()` / `submit_job()` | Job Manager | Module functions found through the plugin list | None (name and signature are the contract) | None (same process) |
 | Local API | Job Manager | HTTP on `127.0.0.1`, `/api/v1` | In the path, and `api_version` in `api.json` | Bearer token |
 | `moleditpy-job` command and agent skill | Job Manager | Command line over the Local API | Follows the Local API | Token, found automatically |
@@ -339,6 +340,27 @@ Builder lookups all received the viewer's own structure through the API. The
 Slab Builder dialog built its bulk cell from it. With the attribute removed,
 the window scan still found the panel.
 
+## ORCA NICS Analyzer `open_file`
+
+From NICS Analyzer 0.8.2, `open_file(path, context=None)` in
+`orca_nics_analyzer/__init__.py` opens an ORCA output in the analyzer window. The
+docstring marks it as public API: its name and signature must not change.
+
+- A caller searches `mw.plugin_manager.plugins` for the entry whose module has
+  `PLUGIN_NAME == "ORCA NICS Analyzer"`, then checks that the module has a callable
+  `open_file`.
+- `open_file(path)` uses the NICS Analyzer's own plugin context. A caller may pass its
+  own context as the second argument, but does not need to.
+- It returns `True` when the file was loaded. Problems are shown to the user, not
+  raised.
+- It has no version number.
+
+**Consumers.** ORCA Result Analyzer, Python and Rust editions (`nics_bridge.py`), from
+5.4.1: **Analysis > NICS Analysis...** hands over the open output. For NICS releases
+before 0.8.2, which have no `open_file`, the bridge falls back to the private
+`_open_file(path, _context)`. Without a file, it triggers the NICS Analyzer's menu
+action instead.
+
 ## Informal cross-plugin links
 
 These calls reach into another plugin without a documented interface. They are
@@ -346,7 +368,7 @@ listed because a change on the provider's side breaks them without any API notic
 
 | Caller | Provider | What it relies on |
 | --- | --- | --- |
-| ORCA Result Analyzer (Python and Rust), `nics_bridge.py` | ORCA NICS Analyzer | Finds the module by `PLUGIN_NAME == "ORCA NICS Analyzer"` in the plugin list, falling back to `sys.modules`. Both analyzers from 5.4.1 (Python and Rust) call the public `open_file(path)` (NICS Analyzer 0.8.2 and later) and read nothing private, falling back to the private `_open_file(path, _context)` for older NICS releases. Rust analyzer 5.0.6 and earlier called `open_file(path, _context)`, passing the provider's private `_context`. Without a file it triggers the provider's menu action. |
+| ORCA Result Analyzer before 5.4.1 (Python before 5.4.1, Rust 5.0.6 and earlier), `nics_bridge.py` | ORCA NICS Analyzer | The Python analyzer called the private `_open_file(path, _context)`. The Rust analyzer called `open_file(path, _context)`, reading the provider's private `_context`. From 5.4.1 both use the public `open_file(path)` above. |
 | MD System Builder and Slab Builder (`cif_viewer_link.py`), the LAMMPS generator (`cell.py`), and the structure panels in the CP2K, Quantum ESPRESSO, VASP, Gaussian Pro, GROMACS and OpenMM generators | CIF Viewer before 2.1.0 | Fallback only, after the CIF Viewer API above. Scans `mw.plugin_manager.plugin_windows` for a window whose key contains "cif" and "viewer", falling back to a widget class named `CifViewerWidget`, and reads its `.structure` attribute. |
 | Job Manager `result_view.py` | Any plugin | Opens result files through the host's `plugin_manager.file_openers` registry, which is the host's API, not a plugin's. |
 
