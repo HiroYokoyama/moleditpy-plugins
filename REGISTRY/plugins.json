@@ -3295,7 +3295,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "GROMACS Input Generator",
-    "version": "0.2.0",
+    "version": "0.2.1",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_gromacs_input_generator",
@@ -3305,9 +3305,9 @@
       "MD"
     ],
     "dependencies": [],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_gromacs_input_generator/releases/download/v0.2.0/gromacs_input_generator_0.2.0.zip",
-    "lastUpdated": "2026-11-30",
-    "sha256": "d2e4b388fe6609e158eb88a35aa6896d1fbf357f666fcfc1ac2a2bcadf307ace",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_gromacs_input_generator/releases/download/v0.2.1/gromacs_input_generator_0.2.1.zip",
+    "lastUpdated": "2026-12-09",
+    "sha256": "c104e826ddbce67572a4b45011f2697d8a8b68ff9c4167209cb63e9c6b057588",
     "firstAppeared": "2026-11-26",
     "supported_python_version": ">=3.10, <3.15",
     "supported_os": [
