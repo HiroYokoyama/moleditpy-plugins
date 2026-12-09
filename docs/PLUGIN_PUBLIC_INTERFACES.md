@@ -18,7 +18,9 @@ how they relate.
 | Trajectory hub and reader table | Large System Viewer | Attributes on the main window | `api_version = 1`; stable from LSV 1.0.0 | None (same process) |
 | `moleditpy_trajectory` molecule property | Large System Viewer | JSON on the RDKit molecule | `api_version` key, `1` | None |
 | `moleditpy_cell` molecule property | Cell tools (no single owner) | JSON on the RDKit molecule | `version` key, `1`; a missing key means 1 | None |
+| `custom_symbol` atom property | Label and ghost tools (no single owner) | String on an RDKit atom | None | None |
 | CIF Viewer API | CIF Viewer | Attribute on the main window | `api_version = 1`, from CIF Viewer 2.1.0 | None (same process) |
+| `open_file(path)` | ORCA NICS Analyzer | Module function found through the plugin list | None (name and signature are the contract), from NICS Analyzer 0.8.2 | None (same process) |
 | `submit_file()` / `submit_job()` | Job Manager | Module functions found through the plugin list | None (name and signature are the contract) | None (same process) |
 | Local API | Job Manager | HTTP on `127.0.0.1`, `/api/v1` | In the path, and `api_version` in `api.json` | Bearer token |
 | `moleditpy-job` command and agent skill | Job Manager | Command line over the Local API | Follows the Local API | Token, found automatically |
@@ -147,12 +149,74 @@ generator's `CLAUDE.md` forbids it. The Trajectory API and the GROMACS input
 generator keep their own state through the host's save/load handlers, so they do
 not depend on the property surviving.
 
+### `custom_symbol`: atom labels and ghost atoms
+
+`custom_symbol` is a string property on an atom of the current 3D molecule. When it
+is set, it is the label written and shown in place of the element symbol. The host
+neither reads nor writes it. Plugins use it between themselves, mainly for ghost
+atoms. It has no version and no single owner.
+
+**The rule.** Two kinds of label mark an atom that carries no electrons. Code
+that reads `custom_symbol` should recognise both, and should count neither in the
+electron count:
+
+- **Ghost atom**: `Bq`, `El-Bq` (Gaussian, for example `H-Bq`) or `El:` (ORCA, for
+  example `H:`). It has no nucleus and no electrons. A program may still place basis
+  functions on it (a counterpoise ghost, ORCA's `H:`) or none (a NICS probe, `Bq`).
+- **Dummy atom**: `DA` (ORCA), `X` (GAMESS), or an atom with atomic number 0 that has
+  no label. It has no electrons and no basis functions.
+
+Labels are compared without regard to case, after stripping whitespace. A code with
+no ghost atoms (plane-wave and classical MD codes) leaves both kinds out of the
+structure.
+
+**Where the plugins stand.** This rule was written down after the plugins. They
+implement parts of it, and each one should be brought into line when it is next
+changed:
+
+| Rule | Where | Ghost labels |
+| --- | --- | --- |
+| `GHOST_SYMBOLS` | NICS Placer `ghosts.py` | `Bq` and `H:` only |
+| `is_ghost_symbol` | periodic-shared `cell_model.py` | `Bq`, `El-Bq`, any `El:`. An atom with atomic number 0 also counts. |
+| `_is_ghost_symbol` | Gaussian Pro `main_dialog.py` | `Bq`, `El-Bq`, any `El:` |
+| `_is_ghost_symbol` | ORCA Pro `main_dialog.py` | `Bq`, `El-Bq`, any `El:`, and `DA` |
+| `_is_ghost_symbol` | GAMESS Pro `main_dialog.py` | `Bq`, `El-Bq`, any `El:`, and `X` |
+
+**Writers.**
+
+- NICS Placer adds each probe as an atom with atomic number 0 and `custom_symbol`
+  `Bq` or `H:`, and relabels every atomic-number-0 atom to the one label chosen.
+- XYZ Editor sets labels typed by the user. Its `H:` ghost is an atom with atomic
+  number 1 carrying the label.
+- The input loaders of ORCA Pro, Gaussian Pro and GAMESS Pro (`input_loading.py`) set
+  the label read from an existing input file.
+
+**Readers.**
+
+- ORCA Pro, Gaussian Pro and GAMESS Pro write the label into the input and leave
+  ghosts out of the electron count.
+- The periodic-shared users (CP2K, Quantum ESPRESSO, VASP, LAMMPS, GROMACS, OpenMM,
+  MD System Builder, Slab Builder) leave ghosts and atomic-number-0 atoms out of the
+  structure. Otherwise they use the label as the site's element.
+- Bond Editor, Charge Editor and XYZ Editor show the label.
+
+**Undo and the project file.** Up to MoleditPy 5.3.6 the host serialized the 3D
+molecule with `PropertyPickleOptions.MolProps`, which drops every atom property, and
+restored only `_original_atom_id`. So `custom_symbol` was lost on undo/redo and in a
+saved `.pmeprj`; a ghost then remained as a plain atom with atomic number 0 (or, for
+XYZ Editor's `H:`, a real hydrogen). The next release keeps atom and bond properties
+too (python_molecular_editor #222). Until it is released, NICS Placer (`bq_labels`)
+and XYZ Editor keep saving their labels in their own project save handlers and
+applying them again on load; undo/redo has no plugin hook, so nothing restores
+labels there before that release.
+
 ### Host-owned atom properties
 
 The following belong to the host or to individual readers, not to a plugin contract,
 and are listed so they are not mistaken for one: `_original_atom_id` (host atom id),
-`custom_symbol` / `xyz_original_symbol`, `_xyz_charge`, `_xyz_skip_checks` and
-`xyz_unique_id`.
+`xyz_original_symbol`, `_xyz_charge`, `_xyz_skip_checks` and `xyz_unique_id`.
+Up to MoleditPy 5.3.6, all but `_original_atom_id` were lost on undo/redo and in the
+project file, like `custom_symbol`.
 
 ## Job Manager
 
@@ -339,6 +403,27 @@ Builder lookups all received the viewer's own structure through the API. The
 Slab Builder dialog built its bulk cell from it. With the attribute removed,
 the window scan still found the panel.
 
+## ORCA NICS Analyzer `open_file`
+
+From NICS Analyzer 0.8.2, `open_file(path, context=None)` in
+`orca_nics_analyzer/__init__.py` opens an ORCA output in the analyzer window. The
+docstring marks it as public API: its name and signature must not change.
+
+- A caller searches `mw.plugin_manager.plugins` for the entry whose module has
+  `PLUGIN_NAME == "ORCA NICS Analyzer"`, then checks that the module has a callable
+  `open_file`.
+- `open_file(path)` uses the NICS Analyzer's own plugin context. A caller may pass its
+  own context as the second argument, but does not need to.
+- It returns `True` when the file was loaded. Problems are shown to the user, not
+  raised.
+- It has no version number.
+
+**Consumers.** ORCA Result Analyzer, Python and Rust editions (`nics_bridge.py`), from
+5.4.1: **Analysis > NICS Analysis...** hands over the open output. For NICS releases
+before 0.8.2, which have no `open_file`, the bridge falls back to the private
+`_open_file(path, _context)`. Without a file, it triggers the NICS Analyzer's menu
+action instead.
+
 ## Informal cross-plugin links
 
 These calls reach into another plugin without a documented interface. They are
@@ -346,7 +431,7 @@ listed because a change on the provider's side breaks them without any API notic
 
 | Caller | Provider | What it relies on |
 | --- | --- | --- |
-| ORCA Result Analyzer (Python and Rust), `nics_bridge.py` | ORCA NICS Analyzer | Finds the module by `PLUGIN_NAME == "ORCA NICS Analyzer"` in the plugin list, falling back to `sys.modules`. Python analyzer 5.4.1 and later call the public `open_file(path)` (NICS Analyzer 0.8.2 and later) and read nothing private, falling back to the private `_open_file(path, _context)` for older NICS releases. The Rust analyzer still calls `open_file(path, _context)`, passing the provider's private `_context`. Without a file it triggers the provider's menu action. |
+| ORCA Result Analyzer before 5.4.1 (Python before 5.4.1, Rust 5.0.6 and earlier), `nics_bridge.py` | ORCA NICS Analyzer | The Python analyzer called the private `_open_file(path, _context)`. The Rust analyzer called `open_file(path, _context)`, reading the provider's private `_context`. From 5.4.1 both use the public `open_file(path)` above. |
 | MD System Builder and Slab Builder (`cif_viewer_link.py`), the LAMMPS generator (`cell.py`), and the structure panels in the CP2K, Quantum ESPRESSO, VASP, Gaussian Pro, GROMACS and OpenMM generators | CIF Viewer before 2.1.0 | Fallback only, after the CIF Viewer API above. Scans `mw.plugin_manager.plugin_windows` for a window whose key contains "cif" and "viewer", falling back to a widget class named `CifViewerWidget`, and reads its `.structure` attribute. |
 | Job Manager `result_view.py` | Any plugin | Opens result files through the host's `plugin_manager.file_openers` registry, which is the host's API, not a plugin's. |
 
