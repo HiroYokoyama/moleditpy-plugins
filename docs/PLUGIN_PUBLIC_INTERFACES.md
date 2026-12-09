@@ -140,9 +140,9 @@ store the 3D molecule with `Mol.ToBinary()`:
 
 - Up to MoleditPy 5.3.6, the default pickle options were used, and these drop
   molecule properties. An undo, or saving and reopening a project, lost the cell.
-- From the next release, the host stores molecule properties too
-  (`PropertyPickleOptions.MolProps`, python_molecular_editor#218). Atom properties
-  are still not stored that way; the host keeps `_original_atom_id` separately.
+- From MoleditPy 5.4.0, the host stores molecule, atom and bond properties too
+  (python_molecular_editor #218 and #222). It keeps the separate
+  `_original_atom_id` list too, so project files from older versions still load.
 
 No plugin calls `Chem.SetDefaultPickleProperties`, and the GROMACS input
 generator's `CLAUDE.md` forbids it. The Trajectory API and the GROMACS input
@@ -204,11 +204,11 @@ changed:
 molecule with `PropertyPickleOptions.MolProps`, which drops every atom property, and
 restored only `_original_atom_id`. So `custom_symbol` was lost on undo/redo and in a
 saved `.pmeprj`; a ghost then remained as a plain atom with atomic number 0 (or, for
-XYZ Editor's `H:`, a real hydrogen). The next release keeps atom and bond properties
-too (python_molecular_editor #222). Until it is released, NICS Placer (`bq_labels`)
-and XYZ Editor keep saving their labels in their own project save handlers and
-applying them again on load; undo/redo has no plugin hook, so nothing restores
-labels there before that release.
+XYZ Editor's `H:`, a real hydrogen). MoleditPy 5.4.0 keeps atom and bond properties
+too (python_molecular_editor #222). NICS Placer (`bq_labels`) and XYZ Editor still
+save their labels in their own project save handlers and apply them again on load,
+which is what keeps them under 5.3.6 and earlier; undo/redo has no plugin hook, so
+there they are kept only from 5.4.0.
 
 ### Host-defined properties that plugins also use
 
