@@ -156,9 +156,23 @@ is set, it is the label written and shown in place of the element symbol. The ho
 neither reads nor writes it. Plugins use it between themselves, mainly for ghost
 atoms. It has no version and no single owner.
 
-**Ghost labels.** A label marks a ghost atom (a point without electrons, such as a
-NICS probe or a counterpoise ghost) when it is `Bq`, `El-Bq` (Gaussian) or `El:`
-(ORCA, for example `H:`). The plugins do not agree on the exact set:
+**The rule.** Two kinds of label mark an atom that carries no electrons. Code
+that reads `custom_symbol` should recognise both, and should count neither in the
+electron count:
+
+- **Ghost atom**: `Bq`, `El-Bq` (Gaussian, for example `H-Bq`) or `El:` (ORCA, for
+  example `H:`). It has no nucleus and no electrons. A program may still place basis
+  functions on it (a counterpoise ghost, ORCA's `H:`) or none (a NICS probe, `Bq`).
+- **Dummy atom**: `DA` (ORCA), `X` (GAMESS), or an atom with atomic number 0 that has
+  no label. It has no electrons and no basis functions.
+
+Labels are compared without regard to case, after stripping whitespace. A code with
+no ghost atoms (plane-wave and classical MD codes) leaves both kinds out of the
+structure.
+
+**Where the plugins stand.** This rule was written down after the plugins. They
+implement parts of it, and each one should be brought into line when it is next
+changed:
 
 | Rule | Where | Ghost labels |
 | --- | --- | --- |
@@ -186,22 +200,23 @@ NICS probe or a counterpoise ghost) when it is `Bq`, `El-Bq` (Gaussian) or `El:`
   structure. Otherwise they use the label as the site's element.
 - Bond Editor, Charge Editor and XYZ Editor show the label.
 
-**Not kept by undo or the project file.** The host serializes the 3D molecule with
-`PropertyPickleOptions.MolProps`, which keeps molecule properties but drops every
-atom property. It restores only `_original_atom_id`, from a list it stores beside
-the molecule. So `custom_symbol` is lost on undo/redo and when a `.pmeprj` is saved
-and reopened; a ghost then remains as a plain atom with atomic number 0 (or, for
-XYZ Editor's `H:`, a real hydrogen). NICS Placer (`bq_labels`) and XYZ Editor save
-their labels in their own project save handlers and apply them again on load.
-Undo/redo has no plugin hook, so nothing restores them there.
+**Undo and the project file.** Up to MoleditPy 5.3.6 the host serialized the 3D
+molecule with `PropertyPickleOptions.MolProps`, which drops every atom property, and
+restored only `_original_atom_id`. So `custom_symbol` was lost on undo/redo and in a
+saved `.pmeprj`; a ghost then remained as a plain atom with atomic number 0 (or, for
+XYZ Editor's `H:`, a real hydrogen). The next release keeps atom and bond properties
+too (python_molecular_editor #222). Until it is released, NICS Placer (`bq_labels`)
+and XYZ Editor keep saving their labels in their own project save handlers and
+applying them again on load; undo/redo has no plugin hook, so nothing restores
+labels there before that release.
 
 ### Host-owned atom properties
 
 The following belong to the host or to individual readers, not to a plugin contract,
 and are listed so they are not mistaken for one: `_original_atom_id` (host atom id),
 `xyz_original_symbol`, `_xyz_charge`, `_xyz_skip_checks` and `xyz_unique_id`.
-Like `custom_symbol`, all but `_original_atom_id` are lost on undo/redo and in the
-project file.
+Up to MoleditPy 5.3.6, all but `_original_atom_id` were lost on undo/redo and in the
+project file, like `custom_symbol`.
 
 ## Job Manager
 
