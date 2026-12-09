@@ -17,7 +17,8 @@ how they relate.
 | --- | --- | --- | --- | --- |
 | Trajectory hub and reader table | Large System Viewer | Attributes on the main window | `api_version = 1`; stable from LSV 1.0.0 | None (same process) |
 | `moleditpy_trajectory` molecule property | Large System Viewer | JSON on the RDKit molecule | `api_version` key, `1` | None |
-| `moleditpy_cell` molecule property | Cell tools (no single owner) | JSON on the RDKit molecule | None | None |
+| `moleditpy_cell` molecule property | Cell tools (no single owner) | JSON on the RDKit molecule | `version` key, `1`; a missing key means 1 | None |
+| CIF Viewer API | CIF Viewer | Attribute on the main window | `api_version = 1`, from CIF Viewer 2.1.0 | None (same process) |
 | `submit_file()` / `submit_job()` | Job Manager | Module functions found through the plugin list | None (name and signature are the contract) | None (same process) |
 | Local API | Job Manager | HTTP on `127.0.0.1`, `/api/v1` | In the path, and `api_version` in `api.json` | Bearer token |
 | `moleditpy-job` command and agent skill | Job Manager | Command line over the Local API | Follows the Local API | Token, found automatically |
@@ -28,7 +29,8 @@ how they relate.
 Versions examined: Large System Viewer 0.6.1 (`3e7526d`; 1.0.0 since, with no code change), MD Trajectory Viewer
 0.1.1 (`1566b09`), Job Manager 3.21.2 (`60c7760`), Job Server 1.10.0 (`c313cd7`),
 MCP Server 3.0.0 (`e279913`), Cell Editor 0.3.0 (`99a0fb7`), periodic-shared
-(`a00c7ae`).
+(`a00c7ae`). The cell record version and the CIF Viewer API were added afterwards:
+periodic-shared 1.4.0 and CIF Viewer 2.1.0, with the plugins listed in their sections.
 
 ## Trajectory API (Large System Viewer)
 
@@ -92,12 +94,36 @@ which files a molecule came from, so the link can survive outside the hub.
 The periodic cell shared by the cell, builder and MD-input tools:
 
 ```json
-{"lattice": [[ax, ay, az], [bx, by, bz], [cx, cy, cz]], "origin": [0, 0, 0], "pbc": [true, true, true]}
+{"version": 1, "lattice": [[ax, ay, az], [bx, by, bz], [cx, cy, cz]], "origin": [0, 0, 0], "pbc": [true, true, true]}
 ```
 
 The lattice rows are cell vectors in Angstrom. `origin` and `pbc` are optional for
 readers: Cell Editor rejects a value whose `origin` is not three finite numbers, or
-whose `pbc` is not three booleans. There is no version key.
+whose `pbc` is not three booleans.
+
+**Version.** `version` is the format version, the integer `1`. Records written
+before the key existed have none and are version 1. Since periodic-shared 1.4.0,
+every writer below writes `"version": 1`. Every reader refuses any other value,
+including `"1"`, `1.0` and `true`, rather than read a later format as version 1.
+Readers that return None ignore such a record. Readers that raise report the
+version (LAMMPS, GROMACS, OpenMM, MD System Builder). Readers ignore keys they do
+not know, so a new optional key can be added within version 1. Changing or
+removing a key needs version 2. The format and its rules are in the
+periodic-shared README.
+
+The plugin versions that write and check the version are:
+
+- Cell Editor 0.3.1
+- MD System Builder 0.3.1
+- Gaussian Result Analyzer 1.6.1
+- LAMMPS, GROMACS and OpenMM input generators 0.2.1
+- Large System Viewer 1.0.1
+- Force Field Builder 0.2.3
+- Trajectory Analysis 0.1.3
+- the periodic-shared users at 1.4.0: Gaussian Input Generator Pro 2.4.1,
+  VASP 0.13.0, Quantum ESPRESSO 0.16.0, CP2K 0.14.0 and Slab Builder 0.10.0
+
+Older releases ignore the key.
 
 There is no single owner. Each repository defines the constant `CELL_PROPERTY` (or
 `PROP`) and its own reader:
@@ -105,7 +131,7 @@ There is no single owner. Each repository defines the constant `CELL_PROPERTY` (
 | Role | Plugins |
 | --- | --- |
 | Write | Cell Editor (`cell_editor/host.py`), MD System Builder (`cellmeta.py`), Gaussian Result Analyzer (`gui.py`), and the LAMMPS / GROMACS / OpenMM input generators when they hand a structure back |
-| Read | Large System Viewer (`system.py`), LAMMPS / GROMACS / OpenMM input generators, Force Field Builder, Trajectory Analysis, periodic-shared (`cell_model.py`, used by the Gaussian and VASP input generators) |
+| Read | Cell Editor, Large System Viewer (`system.py`), LAMMPS / GROMACS / OpenMM input generators, Force Field Builder, Trajectory Analysis, periodic-shared (`cell_model.py`, used by the Gaussian and VASP input generators) |
 
 The host does not interpret either property. Undo/redo snapshots and project files
 store the 3D molecule with `Mol.ToBinary()`:
@@ -274,6 +300,30 @@ as a headless daemon (`moleditpy-job-server`). It serves a FastAPI application u
 - `mcp_gui_tester/` (`mcp-gui-tester`) is a separate development client, not part of
   the plugin.
 
+## CIF Viewer API
+
+From CIF Viewer 2.1.0, `mw.moleditpy_cif_viewer` gives other plugins the structure
+loaded in the CIF Viewer panel. The documentation is the docstring of
+`cif_viewer/api.py`.
+
+- `api_version` is `1`.
+- `structure()` returns the panel's `CifStructure`, or None when nothing is loaded.
+- `path()` returns the loaded file, or None.
+
+The contract covers these structure fields: `name`, `lattice`, `cell_lengths`,
+`cell_angles`, `space_group` and `is_asymmetric_unit_only`, plus `atoms` with
+`label`, `element`, `fract` and `occupancy`. Other fields may change.
+
+A reloaded CIF Viewer replaces the object, and the old one stops answering.
+
+Callers check `api_version`, then call `structure()`. These callers use the API
+first and fall back to the old window scan (listed below) for older CIF Viewers:
+
+- periodic-shared `find_cif_viewer_widget` from 1.4.0, so the CP2K, Quantum
+  ESPRESSO, VASP, Gaussian Pro, GROMACS and OpenMM generators;
+- MD System Builder and Slab Builder (`cif_viewer_link.py`);
+- the LAMMPS generator (`cell.find_cif_viewer`).
+
 ## Informal cross-plugin links
 
 These calls reach into another plugin without a documented interface. They are
@@ -282,7 +332,7 @@ listed because a change on the provider's side breaks them without any API notic
 | Caller | Provider | What it relies on |
 | --- | --- | --- |
 | ORCA Result Analyzer (Python and Rust), `nics_bridge.py` | ORCA NICS Analyzer | Finds the module by `PLUGIN_NAME == "ORCA NICS Analyzer"` in the plugin list, falling back to `sys.modules`. Python analyzer 5.4.1 and later call the public `open_file(path)` (NICS Analyzer 0.8.2 and later) and read nothing private, falling back to the private `_open_file(path, _context)` for older NICS releases. The Rust analyzer still calls `open_file(path, _context)`, passing the provider's private `_context`. Without a file it triggers the provider's menu action. |
-| MD System Builder and Slab Builder (`cif_viewer_link.py`), and the structure panels in the CP2K, Quantum ESPRESSO, VASP, LAMMPS, GROMACS and OpenMM generators | CIF Viewer | Scans `mw.plugin_manager.plugin_windows` for a window whose key contains "cif" and "viewer", falling back to a widget class named `CifViewerWidget`, and reads its `.structure` attribute. |
+| MD System Builder and Slab Builder (`cif_viewer_link.py`), and the structure panels in the CP2K, Quantum ESPRESSO, VASP, LAMMPS, GROMACS and OpenMM generators | CIF Viewer before 2.1.0 | Fallback only, after the CIF Viewer API above. Scans `mw.plugin_manager.plugin_windows` for a window whose key contains "cif" and "viewer", falling back to a widget class named `CifViewerWidget`, and reads its `.structure` attribute. |
 | Job Manager `result_view.py` | Any plugin | Opens result files through the host's `plugin_manager.file_openers` registry, which is the host's API, not a plugin's. |
 
 ## Plugins with no public interface
