@@ -2291,7 +2291,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "ORCA NICS Analyzer",
-    "version": "0.8.1",
+    "version": "0.8.2",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_orca_nics_analyzer",
@@ -2306,9 +2306,9 @@
       "matplotlib",
       "pyvista"
     ],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_orca_nics_analyzer/releases/download/v0.8.1/orca_nics_analyzer_0.8.1.zip",
-    "lastUpdated": "2026-12-05",
-    "sha256": "3f28dd4cdf6da727fad3f00e2afa51b3afe9acceb2f6a9c1548f20fdfe77b083",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_orca_nics_analyzer/releases/download/v0.8.2/orca_nics_analyzer_0.8.2.zip",
+    "lastUpdated": "2026-12-09",
+    "sha256": "15641b0077ce4b05ea62d2b3cb57d947ba26a11969e41218269571e51f636e56",
     "firstAppeared": "2026-08-01",
     "supported_python_version": ">=3.9, <3.15",
     "supported_os": [
