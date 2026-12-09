@@ -3813,7 +3813,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0,<6.0.0",
     "name": "Membrane Analysis",
-    "version": "1.1.4",
+    "version": "1.1.5",
     "author": "13ray0914",
     "authorUrl": "https://github.com/13ray0914",
     "projectUrl": "https://github.com/13ray0914/moleditpy_membrane_analysis",
@@ -3828,9 +3828,9 @@
       "scipy",
       "matplotlib>=3.8"
     ],
-    "downloadUrl": "https://github.com/13ray0914/moleditpy_membrane_analysis/releases/download/v1.1.4/Membrane_Analysis.zip",
+    "downloadUrl": "https://github.com/13ray0914/moleditpy_membrane_analysis/releases/download/v1.1.5/Membrane_Analysis.zip",
     "lastUpdated": "2026-12-09",
-    "sha256": "58f6836fdb4d89777b576bed0bfcc680aad91ea55c7a402561ad99cb5d182a81",
+    "sha256": "d2eee30bc9210d48cb86cc5bd8568af6c24cf560abfc8d722dcd8f5a7316e749",
     "firstAppeared": "2026-12-09",
     "supported_python_version": ">=3.11,<3.15",
     "supported_os": [
@@ -3839,6 +3839,6 @@
       "Linux",
       "WSL"
     ],
-    "license": "NOASSERTION"
+    "license": "LGPL-3.0-or-later"
   }
 ]
