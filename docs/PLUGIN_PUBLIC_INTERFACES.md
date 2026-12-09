@@ -18,6 +18,7 @@ how they relate.
 | Trajectory hub and reader table | Large System Viewer | Attributes on the main window | `api_version = 1`; stable from LSV 1.0.0 | None (same process) |
 | `moleditpy_trajectory` molecule property | Large System Viewer | JSON on the RDKit molecule | `api_version` key, `1` | None |
 | `moleditpy_cell` molecule property | Cell tools (no single owner) | JSON on the RDKit molecule | `version` key, `1`; a missing key means 1 | None |
+| `custom_symbol` atom property | Label and ghost tools (no single owner) | String on an RDKit atom | None | None |
 | CIF Viewer API | CIF Viewer | Attribute on the main window | `api_version = 1`, from CIF Viewer 2.1.0 | None (same process) |
 | `open_file(path)` | ORCA NICS Analyzer | Module function found through the plugin list | None (name and signature are the contract), from NICS Analyzer 0.8.2 | None (same process) |
 | `submit_file()` / `submit_job()` | Job Manager | Module functions found through the plugin list | None (name and signature are the contract) | None (same process) |
@@ -148,12 +149,59 @@ generator's `CLAUDE.md` forbids it. The Trajectory API and the GROMACS input
 generator keep their own state through the host's save/load handlers, so they do
 not depend on the property surviving.
 
+### `custom_symbol`: atom labels and ghost atoms
+
+`custom_symbol` is a string property on an atom of the current 3D molecule. When it
+is set, it is the label written and shown in place of the element symbol. The host
+neither reads nor writes it. Plugins use it between themselves, mainly for ghost
+atoms. It has no version and no single owner.
+
+**Ghost labels.** A label marks a ghost atom (a point without electrons, such as a
+NICS probe or a counterpoise ghost) when it is `Bq`, `El-Bq` (Gaussian) or `El:`
+(ORCA, for example `H:`). The plugins do not agree on the exact set:
+
+| Rule | Where | Ghost labels |
+| --- | --- | --- |
+| `GHOST_SYMBOLS` | NICS Placer `ghosts.py` | `Bq` and `H:` only |
+| `is_ghost_symbol` | periodic-shared `cell_model.py` | `Bq`, `El-Bq`, any `El:`. An atom with atomic number 0 also counts. |
+| `_is_ghost_symbol` | Gaussian Pro `main_dialog.py` | `Bq`, `El-Bq`, any `El:` |
+| `_is_ghost_symbol` | ORCA Pro `main_dialog.py` | `Bq`, `El-Bq`, any `El:`, and `DA` |
+| `_is_ghost_symbol` | GAMESS Pro `main_dialog.py` | `Bq`, `El-Bq`, any `El:`, and `X` |
+
+**Writers.**
+
+- NICS Placer adds each probe as an atom with atomic number 0 and `custom_symbol`
+  `Bq` or `H:`, and relabels every atomic-number-0 atom to the one label chosen.
+- XYZ Editor sets labels typed by the user. Its `H:` ghost is an atom with atomic
+  number 1 carrying the label.
+- The input loaders of ORCA Pro, Gaussian Pro and GAMESS Pro (`input_loading.py`) set
+  the label read from an existing input file.
+
+**Readers.**
+
+- ORCA Pro, Gaussian Pro and GAMESS Pro write the label into the input and leave
+  ghosts out of the electron count.
+- The periodic-shared users (CP2K, Quantum ESPRESSO, VASP, LAMMPS, GROMACS, OpenMM,
+  MD System Builder, Slab Builder) leave ghosts and atomic-number-0 atoms out of the
+  structure. Otherwise they use the label as the site's element.
+- Bond Editor, Charge Editor and XYZ Editor show the label.
+
+**Not kept by undo or the project file.** The host serializes the 3D molecule with
+`PropertyPickleOptions.MolProps`, which keeps molecule properties but drops every
+atom property. It restores only `_original_atom_id`, from a list it stores beside
+the molecule. So `custom_symbol` is lost on undo/redo and when a `.pmeprj` is saved
+and reopened; a ghost then remains as a plain atom with atomic number 0 (or, for
+XYZ Editor's `H:`, a real hydrogen). NICS Placer (`bq_labels`) and XYZ Editor save
+their labels in their own project save handlers and apply them again on load.
+Undo/redo has no plugin hook, so nothing restores them there.
+
 ### Host-owned atom properties
 
 The following belong to the host or to individual readers, not to a plugin contract,
 and are listed so they are not mistaken for one: `_original_atom_id` (host atom id),
-`custom_symbol` / `xyz_original_symbol`, `_xyz_charge`, `_xyz_skip_checks` and
-`xyz_unique_id`.
+`xyz_original_symbol`, `_xyz_charge`, `_xyz_skip_checks` and `xyz_unique_id`.
+Like `custom_symbol`, all but `_original_atom_id` are lost on undo/redo and in the
+project file.
 
 ## Job Manager
 
