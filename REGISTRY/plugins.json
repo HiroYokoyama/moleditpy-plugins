@@ -2388,7 +2388,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "CP2K Input Generator",
-    "version": "0.13.0",
+    "version": "0.14.0",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_cp2k_input_generator",
@@ -2402,9 +2402,9 @@
       "pyvista",
       "rdkit"
     ],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_cp2k_input_generator/releases/download/v0.13.0/cp2k_input_generator_0.13.0.zip",
-    "lastUpdated": "2026-11-30",
-    "sha256": "0227b6f3ebe934a93746021cca1b84860134beb3d539df67e16d1f47c1af2d68",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_cp2k_input_generator/releases/download/v0.14.0/cp2k_input_generator_0.14.0.zip",
+    "lastUpdated": "2026-12-09",
+    "sha256": "85a6c9916fecc32167f40641e042a1884d79d876d064f36b44eaced3371b7588",
     "firstAppeared": "2026-08-05",
     "supported_python_version": ">=3.9, <3.15",
     "supported_os": [
