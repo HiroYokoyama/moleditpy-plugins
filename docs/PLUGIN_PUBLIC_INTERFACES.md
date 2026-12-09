@@ -281,7 +281,7 @@ listed because a change on the provider's side breaks them without any API notic
 
 | Caller | Provider | What it relies on |
 | --- | --- | --- |
-| ORCA Result Analyzer (Python and Rust), `nics_bridge.py` | ORCA NICS Analyzer | Finds the module by `PLUGIN_NAME == "ORCA NICS Analyzer"` in the plugin list, falling back to `sys.modules`. Calls `open_file(path, context)`, public since NICS Analyzer 0.8.2 (older NICS releases only have the private `_open_file`, which it falls back to). It still passes the provider's private `_context`, which `open_file` no longer needs. Without a file it triggers the provider's menu action. |
+| ORCA Result Analyzer (Python and Rust), `nics_bridge.py` | ORCA NICS Analyzer | Finds the module by `PLUGIN_NAME == "ORCA NICS Analyzer"` in the plugin list, falling back to `sys.modules`. Python analyzer 5.4.1 and later call the public `open_file(path)` (NICS Analyzer 0.8.2 and later) and read nothing private, falling back to the private `_open_file(path, _context)` for older NICS releases. The Rust analyzer still calls `open_file(path, _context)`, passing the provider's private `_context`. Without a file it triggers the provider's menu action. |
 | MD System Builder and Slab Builder (`cif_viewer_link.py`), and the structure panels in the CP2K, Quantum ESPRESSO, VASP, LAMMPS, GROMACS and OpenMM generators | CIF Viewer | Scans `mw.plugin_manager.plugin_windows` for a window whose key contains "cif" and "viewer", falling back to a widget class named `CifViewerWidget`, and reads its `.structure` attribute. |
 | Job Manager `result_view.py` | Any plugin | Opens result files through the host's `plugin_manager.file_openers` registry, which is the host's API, not a plugin's. |
 
