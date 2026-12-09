@@ -311,9 +311,10 @@ loaded in the CIF Viewer panel. The documentation is the docstring of
   It is the same object the panel uses, so callers must not modify it.
 - `path()` returns the loaded file, or None.
 
-The panel keeps its structure until another file is loaded: a new document
-(File > New) clears only the panel's overlays, and `structure()` still returns
-the last CIF. The old window scan behaved the same.
+A new document unloads the CIF from CIF Viewer 2.1.1 on. A new document is
+File > New, or the host opening another file; both run the host's reset
+handlers. After it, `structure()` and `path()` return None. In 2.1.0 the reset
+cleared only the panel's overlays, so the old CIF was still returned.
 
 The contract covers these structure fields: `name`, `lattice`, `cell_lengths`,
 `cell_angles`, `space_group` and `is_asymmetric_unit_only`, plus `atoms` with
