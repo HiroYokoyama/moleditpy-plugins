@@ -1,0 +1,299 @@
+# Public interfaces between plugins — 2026-12-09
+
+MoleditPy plugins run inside one host process and cannot stand alone. Most of them
+expose nothing beyond their menu entries. A few expose an interface that other
+plugins, command-line tools or AI agents are meant to use. This page lists those
+interfaces as they are implemented: how a caller finds one, how it is called, how it
+is versioned, what it requires for authentication, and who uses it today.
+
+It was compiled by reading the source of every `HiroYokoyama/moleditpy_*` checkout
+and the single-file plugins under `plugins/`. Each repository's own documentation
+is the reference for details. This page only says where each interface lives and
+how they relate.
+
+## Summary
+
+| Interface | Provider | Kind | Version | Authentication |
+| --- | --- | --- | --- | --- |
+| Trajectory hub and reader table | Large System Viewer | Attributes on the main window | `api_version = 1` | None (same process) |
+| `moleditpy_trajectory` molecule property | Large System Viewer | JSON on the RDKit molecule | `api_version` key, `1` | None |
+| `moleditpy_cell` molecule property | Cell tools (no single owner) | JSON on the RDKit molecule | None | None |
+| `submit_file()` / `submit_job()` | Job Manager | Module functions found through the plugin list | None (name and signature are the contract) | None (same process) |
+| Local API | Job Manager | HTTP on `127.0.0.1`, `/api/v1` | In the path, and `api_version` in `api.json` | Bearer token |
+| `moleditpy-job` command and agent skill | Job Manager | Command line over the Local API | Follows the Local API | Token, found automatically |
+| Job Server REST API | Job Server | HTTP(S), `/api/v1` | In the path; `features` list from `/capabilities` | User account; password sign-in or Ed25519 device key, then a bearer token |
+| MCP server | MCP Server | MCP Streamable HTTP on `127.0.0.1` | MCP protocol version negotiated | Bearer token |
+| Web monitor | Job Manager | Read-only HTTP page on `127.0.0.1` | None | Its own token |
+
+Versions examined: Large System Viewer 0.6.1 (`3e7526d`), MD Trajectory Viewer
+0.1.1 (`1566b09`), Job Manager 3.21.2 (`60c7760`), Job Server 1.10.0 (`c313cd7`),
+MCP Server 3.0.0 (`e279913`), Cell Editor 0.3.0 (`99a0fb7`), periodic-shared
+(`a00c7ae`).
+
+## Trajectory API (Large System Viewer)
+
+Reference: `moleditpy_large_system_viewer/docs/TRAJECTORY_API.md`; code in
+`large_system_viewer/api.py`.
+
+**Finding it.** Two attributes on the host's main window. Callers use `getattr`
+and import nothing from the provider, so either plugin may load first.
+
+| Attribute | Type | Purpose |
+| --- | --- | --- |
+| `mw.moleditpy_trajectory_readers` | `dict` | Lower-case extension (`".xtc"`) to `reader(path, n_atoms)` returning a frame source |
+| `mw.moleditpy_trajectory` | `TrajectoryHub` | What is open, opening files, change notification |
+
+Whichever side runs first creates the reader table if it is missing.
+
+**Frame source contract.** A reader returns an object with `n_frames`, `n_atoms` and
+`read_frame(i)`. `read_frame` returns `(positions, box)`: positions are
+`[n_atoms, 3]` in Angstrom, and box is a 3×3 matrix with the cell vectors as rows,
+or `None`. The optional members are `default_box`, `title(i)`, `time(i)` (in ps) and
+`close()`. Problems are reported to the user; nothing is raised to the caller.
+
+**Hub.** `api_version`, `current()`, `open(topology, trajectory=None, frame=0)`,
+`trajectory_extensions()`, `subscribe(callback)` and `unsubscribe(callback)`.
+
+- `current()` returns a `TrajectoryInfo` dict, or `None` when nothing was opened from
+  a file. The keys are `api_version`, `source`, `topology`, `trajectory`, `n_atoms`,
+  `n_frames`, `frame`, `time_ps`, `mode` and `detached`. `detached` was added in
+  0.6.1 as an additive key within v1.
+- Subscribers are called when a session opens or closes, when a frame is committed
+  (pause, step, slider release) and when the molecule is edited away from the
+  trajectory. They are never called for every frame during playback. A subscriber
+  that raises is logged and does not affect the others.
+- Reloading the plugin installs a new hub object and carries the subscriber list
+  over. The old hub stops responding, so callers should not keep a reference to it.
+
+**Consumers.**
+
+- MD Trajectory Viewer registers readers for `.xtc`, `.trr` and `.dcd`. It calls
+  `hub.open()` from its file openers, from drag and drop, from the command line and
+  from its dialog (`md_trajectory_viewer/opener.py`).
+- No other plugin reads the hub today.
+- Trajectory Analysis reads trajectories itself and does not use this API.
+
+## Molecule properties used as contracts
+
+These are string properties on the host's RDKit molecule. There is no call and no
+registration: a producer writes the JSON and a consumer reads it.
+
+### `moleditpy_trajectory`
+
+Written by Large System Viewer with the same JSON as `TrajectoryInfo`. It records
+which files a molecule came from, so the link can survive outside the hub.
+
+### `moleditpy_cell`
+
+The periodic cell shared by the cell, builder and MD-input tools:
+
+```json
+{"lattice": [[ax, ay, az], [bx, by, bz], [cx, cy, cz]], "origin": [0, 0, 0], "pbc": [true, true, true]}
+```
+
+The lattice rows are cell vectors in Angstrom. `origin` and `pbc` are optional for
+readers: Cell Editor rejects a value whose `origin` is not three finite numbers, or
+whose `pbc` is not three booleans. There is no version key.
+
+There is no single owner. Each repository defines the constant `CELL_PROPERTY` (or
+`PROP`) and its own reader:
+
+| Role | Plugins |
+| --- | --- |
+| Write | Cell Editor (`cell_editor/host.py`), MD System Builder (`cellmeta.py`), Gaussian Result Analyzer (`gui.py`), and the LAMMPS / GROMACS / OpenMM input generators when they hand a structure back |
+| Read | Large System Viewer (`system.py`), LAMMPS / GROMACS / OpenMM input generators, Force Field Builder, Trajectory Analysis, periodic-shared (`cell_model.py`, used by the Gaussian and VASP input generators) |
+
+The host does not know about either property. It saves the 3D molecule in projects
+with `Mol.ToBinary()` and does not set RDKit's pickle-property options, so whether a
+molecule-level property survives save and undo depends on RDKit's default pickle
+settings. No plugin calls `Chem.SetDefaultPickleProperties`, and the GROMACS input
+generator's `CLAUDE.md` forbids it.
+The Trajectory API and the GROMACS input generator keep their state through the
+host's save/load handlers rather than relying on the property.
+
+### Host-owned atom properties
+
+The following belong to the host or to individual readers, not to a plugin contract,
+and are listed so they are not mistaken for one: `_original_atom_id` (host atom id),
+`custom_symbol` / `xyz_original_symbol`, `_xyz_charge`, `_xyz_skip_checks` and
+`xyz_unique_id`.
+
+## Job Manager
+
+Job Manager has four interfaces. Three are documented in
+`moleditpy_job_manager/docs/API.md`; the agent skill is in
+`skills/moleditpy-job-manager/SKILL.md`.
+
+### In-process handoff: `submit_file()` and `submit_job()`
+
+Plugins cannot import each other by name. A caller searches
+`mw.plugin_manager.plugins` for the entry named `"Job Manager"`, then checks that its
+module has a callable `submit_file`. If it doesn't, Job Manager is treated as absent
+and the caller's button is hidden.
+
+- `submit_file(paths, name="")` opens the submit wizard prefilled with the files, so
+  the user picks the host and confirms. It returns `True` if the wizard opened.
+- `submit_job(request)` submits without a wizard. It takes the same dict as
+  `POST /jobs` and returns the job record. It raises `api_core.ApiError` and must be
+  called on the GUI thread.
+
+The docstrings mark both functions as public API and say their names and signatures
+must not change. Neither has a version number.
+
+**Consumers of `submit_file`.** Each has its own copy of `find_job_manager`:
+
+- Packaged input generators: ORCA Pro, Gaussian Pro and GAMESS Pro, CP2K, Quantum
+  ESPRESSO and VASP (`cluster_link.py`), CFOUR and Molpro.
+- Single-file input generators: MOPAC, NWChem, Psi4 and PySCF.
+- No plugin calls `submit_job` today.
+
+### Local API
+
+- **Transport and versioning.** HTTP on `127.0.0.1` only; the bind address cannot be
+  configured. The default port is 8765. Routes are under `/api/v1`, and
+  `API_VERSION = 1` (`api_types.py`) is bumped when the meaning of a field changes.
+- **Off by default.** The user turns it on in **Local API...**.
+- **Discovery.** While listening, it writes `~/.moleditpy/job_manager/api.json` with
+  `url`, `host`, `port`, `token`, `api_version`, `pid` and `started_at`. The file is
+  deleted when the API stops. The token persists separately in `api_token`.
+  `MOLEDITPY_JOB_API_URL` and `MOLEDITPY_JOB_API_TOKEN` override discovery. When
+  several MoleditPy windows are open, they share one listener.
+- **Authentication.**
+  - Send `Authorization: Bearer <token>` or `X-Job-Manager-Token`. Tokens are
+    compared in constant time.
+  - A request with a browser `Origin` that is not loopback is refused.
+  - The token is 32 random bytes, stored with mode `0600` on Unix.
+  - Any program running as the user can read the token. That is the trust boundary.
+- **Routes.** Hosts (list, queue control, status, files, download), presets, and
+  jobs (list, submit, get, delete, cancel, download, log, files, force, priority,
+  note, hold, release, recheck). `GET /ping` and every 404 list the routes.
+- **Threading.** Handlers run on the GUI thread through a queued signal. Work that
+  reaches a remote host returns a deferred result that the socket thread waits on.
+  The timeout is 120 s, after which the client gets a 504.
+
+### `moleditpy-job` command line and the agent skill
+
+`job_manager/api_client.py` contains `JobManagerClient` and a command line. It uses
+only the standard library and is meant to be copied next to the calling program if
+that is easier.
+
+- **Ways to run it.** As the console script `moleditpy-job` (pip package), as
+  `python -m job_manager.api_client`, or, on MoleditPy 5.3+, as
+  `moleditpy -r job_manager <command>`.
+- **Exit codes.** `wait` exits 0 for `DONE` and 2 otherwise. `--json` prints the
+  raw reply.
+- **Agent skill.** `SKILL.md` is written for AI agents. It covers choosing one
+  command prefix, reading hosts and presets instead of inventing them, giving full
+  program paths, and asking before touching jobs the agent did not submit.
+
+### Web monitor
+
+`web_monitor.py` serves a read-only Host Monitor page on `127.0.0.1`. It uses a
+separate token (`web_monitor_token`) and has no route that changes anything. To
+reach it from elsewhere, the documentation uses `tailscale serve`; the plugin does
+not bind a routable address itself.
+
+## Job Server REST API and the copy inside Job Manager
+
+Job Server (`moleditpy_job_server`) can run as a MoleditPy plugin with a window, or
+as a headless daemon (`moleditpy-job-server`). It serves a FastAPI application under
+`/api/v1` (`job_server/api.py`).
+
+- **Listeners.** Loopback port 8766 by default. LAN HTTP is opt-in
+  (`allow_lan_http`, `lan_bind_address`). Local HTTPS uses `lan_tls` on port 8767,
+  with its CA published at `/tls/ca`.
+- **Versioning.**
+  - `/health` (unauthenticated) and `/capabilities` both return `api_version: "1"`
+    and `server_version`.
+  - `/capabilities` also lists `features` (for example `idempotency`,
+    `resumable_upload`, `range_download`, `ed25519`, `dependencies`, `hold`,
+    `job_notes`, `gpus`) and `max_chunk_bytes`. Clients check this list rather than
+    comparing version numbers.
+- **Authentication.**
+  - Accounts have the role `admin` or `user`.
+  - Sign-in is either by password (`/auth/login`, or `/auth/web-login` for the web
+    UI), or by an enrolled Ed25519 device key (`/auth/devices`, then
+    `/auth/challenge` and `/auth/token`).
+  - Every later request sends `Authorization: Bearer <token>`. Sign-in attempts are
+    rate-limited.
+  - A Tailscale user login header is recorded when present.
+- **Routes.**
+  - `jobs`: submit, list, get, uploads, resumable file `PUT`, commit, hold, note,
+    cancel, log, files, archive.
+  - Also `browse`, `queue`, `system/resources` and `me`.
+  - Administrator routes under `admin/`: users, devices, the queue, job priority,
+    resources, owner, force-run, mark-lost, events and shutdown.
+
+**Consumer.** Job Manager talks to Job Server through a copy of the client in
+`job_manager/job_server_client/`:
+
+- `PROVENANCE.json` records the upstream repository, the commit it was copied from
+  (`5d34354`) and a SHA-256 for each file.
+- `tests/test_job_server_optional.py` checks those hashes, so the copy cannot be
+  edited by accident.
+- Upstream has since changed `auth.py`, `connection.py`, `files.py` and `trust.py`.
+  The copy is updated deliberately, not automatically.
+- `server_backend.py` reads `features` from `/capabilities` to decide what it may
+  ask for.
+
+## MCP Server
+
+`moleditpy-mcp_server/mcp_server` exposes the editor to MCP clients.
+
+- **Transport.** MCP Streamable HTTP on `127.0.0.1`, port 7891 by default.
+- **Starting it.** The user starts it from the plugin's menu; it starts on launch
+  only when `auto_start` is set.
+- **Protocol version.** It negotiates `2026-07-28`, and accepts the older protocol
+  versions listed in `server.py`.
+- **Authentication.**
+  - A bearer token of 64 hex characters, generated once and kept in the plugin's
+    settings, compared in constant time.
+  - A browser request's `Origin` and `Host` must belong to this machine, which
+    protects against DNS rebinding.
+- **Tools.** 53 tools in `_TOOLS` (`server.py`): read the molecule (SMILES, XYZ,
+  atoms, bonds, descriptors, images), load and edit it, control the 3D view, file
+  input and output, plugin development helpers, and recovery.
+  - File access is limited to configured extensions and to folders the user
+    approved (`request_read_folder`).
+  - `run_python` runs code in the app. The user sets it to Allowed, Ask each time or
+    Off; when allowed, it is not limited by the file-access settings.
+  - Every tool call runs on the Qt main thread through `bridge.py`.
+- **Agent skill.** `mcp_server/skills/moleditpy-mcp/SKILL.md`.
+- **Extension.** There is no registration mechanism. Other plugins cannot add tools,
+  and the server does not call the Trajectory hub or Job Manager.
+- `mcp_gui_tester/` (`mcp-gui-tester`) is a separate development client, not part of
+  the plugin.
+
+## Informal cross-plugin links
+
+These calls reach into another plugin without a documented interface. They are
+listed because a change on the provider's side breaks them without any API notice.
+
+| Caller | Provider | What it relies on |
+| --- | --- | --- |
+| ORCA Result Analyzer (Python and Rust), `nics_bridge.py` | ORCA NICS Analyzer | Finds the module by `PLUGIN_NAME == "ORCA NICS Analyzer"` in the plugin list, falling back to `sys.modules`. Calls `open_file` or the private `_open_file(path, context)` with the private `_context`; otherwise triggers the provider's menu action. |
+| MD System Builder and Slab Builder (`cif_viewer_link.py`), and the structure panels in the CP2K, Quantum ESPRESSO, VASP, LAMMPS, GROMACS and OpenMM generators | CIF Viewer | Scans `mw.plugin_manager.plugin_windows` for a window whose key contains "cif" and "viewer", falling back to a widget class named `CifViewerWidget`, and reads its `.structure` attribute. |
+| Job Manager `result_view.py` | Any plugin | Opens result files through the host's `plugin_manager.file_openers` registry, which is the host's API, not a plugin's. |
+
+## Plugins with no public interface
+
+Apart from the providers above and the informal links in the previous section, no
+plugin exposes anything for other programs:
+
+- the input generators (they only consume `submit_file`);
+- the result analyzers;
+- the viewers, exporters and builders;
+- the single-file plugins in this repository.
+
+Searches across all checkouts found no other `setattr` on the main window under a
+public name, no other socket or HTTP listener, no other console script, and no other
+agent skill.
+
+Several plugins do touch the host in other ways that are not interfaces for others:
+
+- **Patching host methods:** Encrypted Project, Structural Updater, and 3D Molecule
+  on 2D.
+- **Private attributes on the main window**, prefixed `_`: Large System Viewer,
+  Molecule Styler, and Plugin Installer.
+- **Functions labelled "public API" that are internal to their package:** the NMR
+  predictors' `coupling.py`, and the ORCA Result Analyzer Rust parser.
