@@ -210,13 +210,24 @@ and XYZ Editor keep saving their labels in their own project save handlers and
 applying them again on load; undo/redo has no plugin hook, so nothing restores
 labels there before that release.
 
-### Host-owned atom properties
+### Host-defined properties that plugins also use
 
-The following belong to the host or to individual readers, not to a plugin contract,
-and are listed so they are not mistaken for one: `_original_atom_id` (host atom id),
-`xyz_original_symbol`, `_xyz_charge`, `_xyz_skip_checks` and `xyz_unique_id`.
-Up to MoleditPy 5.3.6, all but `_original_atom_id` were lost on undo/redo and in the
-project file, like `custom_symbol`.
+The host defines these for its own XYZ loading and its 2D-3D link. They are not a
+plugin contract: the host may change them with its XYZ reader. Some plugins still
+read them, or set them so that a molecule they build behaves like one the host
+loaded from an XYZ file:
+
+| Property | On | Host use | Plugins |
+| --- | --- | --- | --- |
+| `_original_atom_id` | Atom | The 2D editor atom an atom of the 3D molecule came from | 3D Molecule on 2D and the Chat with Molecule Neo plugins set it when they build a 3D molecule for the host. Molecule Styler, Reaction Sketcher and Structural Updater read it to match 3D atoms to editor atoms. |
+| `xyz_unique_id` | Atom | Row number in the loaded XYZ file. Its presence marks the molecule as XYZ-derived, and the "XYZ index" atom labels show it. | Paste XYZ sets it on each pasted atom. Atom Index Mapper renumbers it after reordering atoms. |
+| `xyz_original_symbol` | Atom | The label of an XYZ row that loaded as a dummy atom (atomic number 0), written back when the molecule is saved as XYZ | The ORCA, Gaussian and GAMESS Pro input loaders set it to the label read from an input file. Atom Index Mapper reads it for dummy atoms. |
+| `_xyz_charge` | Molecule | Charge chosen when the XYZ file was loaded, written into a saved XYZ | Paste XYZ and the ORCA, Gaussian and GAMESS Pro input loaders set it. Bond Editor reads it as the molecule's charge. |
+| `_xyz_skip_checks` | Molecule | Bond estimation and chemistry checks were skipped while loading; the host then marks the molecule XYZ-derived (`is_xyz_derived`) | Paste XYZ sets it when the user skips the checks for a pasted structure. |
+
+Up to MoleditPy 5.3.6, all the atom properties here except `_original_atom_id` were
+lost on undo/redo and in the project file, like `custom_symbol`. `_Name` (the RDKit
+title) is not shared: each plugin reads it only on molecules it loaded itself.
 
 ## Job Manager
 
