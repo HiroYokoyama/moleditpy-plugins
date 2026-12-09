@@ -3784,7 +3784,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "MD Trajectory Viewer",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_md_trajectory_viewer",
@@ -3795,9 +3795,9 @@
       "File"
     ],
     "dependencies": [],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_md_trajectory_viewer/releases/download/v0.1.0/md_trajectory_viewer_0.1.0.zip",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_md_trajectory_viewer/releases/download/v0.1.1/md_trajectory_viewer_0.1.1.zip",
     "lastUpdated": "2026-12-09",
-    "sha256": "50b3d2d17654b9fe9b0fb509074f5e966ba560f5dc02e9f098297f1449b07d01",
+    "sha256": "00ca112c49686a163541900772609726bfa3b65a398186a8bb91074c83dae26f",
     "firstAppeared": "2026-12-09",
     "supported_python_version": ">=3.10, <3.15",
     "supported_os": [
