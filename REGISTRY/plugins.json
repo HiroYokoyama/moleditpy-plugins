@@ -3755,7 +3755,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "Cell Editor",
-    "version": "0.3.2",
+    "version": "0.4.0",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_cell_editor",
@@ -3766,9 +3766,9 @@
     "dependencies": [
       "spglib"
     ],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_cell_editor/releases/download/v0.3.2/cell_editor_0.3.2.zip",
-    "lastUpdated": "2026-12-09",
-    "sha256": "01359d94360bf0f35d9fc7db32d8b4e5c3b54714cb393768e5c144eae5cbbb23",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_cell_editor/releases/download/v0.4.0/cell_editor_0.4.0.zip",
+    "lastUpdated": "2026-12-10",
+    "sha256": "dba19e5c7efb96044f3571ae80e49205c515a4b5a5ab3203a3841f7812baa379",
     "firstAppeared": "2026-11-30",
     "supported_python_version": ">=3.10, <3.15",
     "supported_os": [
