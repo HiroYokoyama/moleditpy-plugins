@@ -2573,7 +2573,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "3D Functional Group Replacer",
-    "version": "2.0.1",
+    "version": "2.1.0",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_3d_functional_group_replacer",
@@ -2585,9 +2585,9 @@
       "rdkit",
       "PySide6-Essentials"
     ],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_3d_functional_group_replacer/releases/download/v2.0.1/functional_group_replacer_3d_2.0.1.zip",
-    "lastUpdated": "2026-10-20",
-    "sha256": "9906d2d99a0ced00003cfbda4b3d0b9e04520e5a4cd73bbc83b418460654c0fa",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_3d_functional_group_replacer/releases/download/v2.1.0/functional_group_replacer_3d_2.1.0.zip",
+    "lastUpdated": "2026-12-10",
+    "sha256": "d33703879759b34ee83eae31b59da07a07578d010d7dd64d71d658b4d86402ee",
     "firstAppeared": "2026-09-21",
     "supported_python_version": ">=3.9, <3.15",
     "supported_os": [
