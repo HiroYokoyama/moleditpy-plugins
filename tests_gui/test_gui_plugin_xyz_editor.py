@@ -994,6 +994,83 @@ class TestXYZAdjustHydrogensRealChem:
         assert new_mol.GetNumAtoms() == 5
 
 
+    def test_bond_deleted_radical_gets_its_hydrogen_back(self, win):
+        """Deleting a C-H bond, then Adjust Hydrogens, must give benzene again.
+
+        Before, the carbon was a NoImplicit radical, AddHs added nothing and
+        the editor reported 'already consistent'.
+        """
+        mol = _benzene_with_deleted_ch_bonds(0)
+        assert _radicals(mol) == [0]
+        win.context.current_molecule = mol
+        win.adjust_hydrogens()
+        new_mol = win.context.current_molecule
+        assert new_mol is not mol
+        assert _Chem.MolToSmiles(_Chem.RemoveHs(new_mol)) == "c1ccccc1"
+        assert _radicals(new_mol) == []
+        # The detached H was dropped and replaced, not duplicated on top of it.
+        assert new_mol.GetNumAtoms() == 12
+        assert len(_Chem.GetMolFrags(new_mol)) == 1
+        msg = win.context.show_status_message.call_args[0][0]
+        assert "+1" in msg and "-1" in msg
+
+    def test_bond_deleted_radical_outside_selection_is_left_alone(self, win):
+        mol = _benzene_with_deleted_ch_bonds(0, 3)
+        win.context.current_molecule = mol
+        win.load_molecule()
+        win.table.selectRow(0)
+        win.adjust_hydrogens()
+        new_mol = win.context.current_molecule
+        assert new_mol.GetNumAtoms() == mol.GetNumAtoms()  # +1 on C0, -1 detached H
+        assert _radicals(new_mol) != []
+        assert new_mol.GetAtomWithIdx(0).GetNumRadicalElectrons() == 0
+        assert new_mol.GetAtomWithIdx(3).GetNumRadicalElectrons() == 1
+
+    def test_distant_lone_hydrogen_is_kept(self, win):
+        rw = _Chem.RWMol(_Chem.MolFromSmiles("C"))
+        rw.AddAtom(_Chem.Atom(1))
+        conf = _Chem.Conformer(2)
+        conf.SetAtomPosition(1, _Point3D(5.0, 0.0, 0.0))
+        rw.AddConformer(conf, assignId=True)
+        _Chem.SanitizeMol(rw)
+        lone = _xyzrn.detached_hydrogen_indices(rw, range(rw.GetNumAtoms()))
+        assert lone == []
+        conf.SetAtomPosition(1, _Point3D(1.1, 0.0, 0.0))
+        rw.GetConformer().SetAtomPosition(1, _Point3D(1.1, 0.0, 0.0))
+        assert _xyzrn.detached_hydrogen_indices(rw, [0]) == [1]
+        assert _xyzrn.detached_hydrogen_indices(rw, [1]) == []
+
+
+def _benzene_with_deleted_ch_bonds(*ring_atoms):
+    """Benzene read from XYZ (every atom NoImplicit), with C-H bonds deleted.
+
+    That is what deleting a C-H bond in the Bond/XYZ Editor leaves: radical
+    ring carbons and their detached hydrogens still in place.
+    """
+    from rdkit.Chem import AllChem, rdDetermineBonds
+
+    benzene = _Chem.AddHs(_Chem.MolFromSmiles("c1ccccc1"))
+    AllChem.EmbedMolecule(benzene, randomSeed=7)
+    mol = _Chem.MolFromXYZBlock(_Chem.MolToXYZBlock(benzene))
+    rdDetermineBonds.DetermineBonds(mol, charge=0)
+    rw = _Chem.RWMol(mol)
+    for c in ring_atoms:
+        h = next(n.GetIdx() for n in rw.GetAtomWithIdx(c).GetNeighbors()
+                 if n.GetAtomicNum() == 1)
+        rw.RemoveBond(c, h)
+    _Chem.SanitizeMol(rw)
+    return rw.GetMol()
+
+
+def _radicals(mol):
+    """Heavy atoms carrying radical electrons (a detached lone H is one too)."""
+    return [
+        a.GetIdx()
+        for a in mol.GetAtoms()
+        if a.GetAtomicNum() > 1 and a.GetNumRadicalElectrons()
+    ]
+
+
 class TestXYZApplyChangesRealChem:
     @pytest.fixture
     def win(self, qapp):

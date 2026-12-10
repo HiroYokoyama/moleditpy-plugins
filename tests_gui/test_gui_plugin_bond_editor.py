@@ -1144,6 +1144,36 @@ class TestInteractiveBtnAndEstimateBtnGUI:
         w.destroy()
 
 
+def _benzene_with_deleted_ch_bonds(*ring_atoms):
+    """Benzene read from XYZ (every atom NoImplicit), with C-H bonds deleted.
+
+    That is what deleting a C-H bond in the Bond/XYZ Editor leaves: radical
+    ring carbons and their detached hydrogens still in place.
+    """
+    from rdkit.Chem import AllChem, rdDetermineBonds
+
+    benzene = _Chem.AddHs(_Chem.MolFromSmiles("c1ccccc1"))
+    AllChem.EmbedMolecule(benzene, randomSeed=7)
+    mol = _Chem.MolFromXYZBlock(_Chem.MolToXYZBlock(benzene))
+    rdDetermineBonds.DetermineBonds(mol, charge=0)
+    rw = _Chem.RWMol(mol)
+    for c in ring_atoms:
+        h = next(n.GetIdx() for n in rw.GetAtomWithIdx(c).GetNeighbors()
+                 if n.GetAtomicNum() == 1)
+        rw.RemoveBond(c, h)
+    _Chem.SanitizeMol(rw)
+    return rw.GetMol()
+
+
+def _radicals(mol):
+    """Heavy atoms carrying radical electrons (a detached lone H is one too)."""
+    return [
+        a.GetIdx()
+        for a in mol.GetAtoms()
+        if a.GetAtomicNum() > 1 and a.GetNumRadicalElectrons()
+    ]
+
+
 class TestAdjustHydrogensGUI:
     def test_adjust_hydrogens_removes_excess_with_largest_id(self, qapp):
         # Create ethane with 8 atoms (C0, C1, H2..H7)
@@ -1213,6 +1243,21 @@ class TestAdjustHydrogensGUI:
         w.adjust_hydrogens()
         msg = w.context.show_status_message.call_args[0][0]
         assert "Hydrogens are already explicit" in msg
+        w.destroy()
+
+    def test_adjust_hydrogens_refills_bond_deleted_radical(self, qapp):
+        """Deleting a ring C-H bond, then Adjust Hydrogens, restores benzene."""
+        mol = _benzene_with_deleted_ch_bonds(0)
+        assert _radicals(mol) == [0]
+        ctx = _real_ctx(mol=mol)
+        w = _bondrn.BondEditorWindow(context=ctx)
+        w.adjust_hydrogens()
+        new_mol = w.context.current_mol
+        assert _Chem.MolToSmiles(_Chem.RemoveHs(new_mol)) == "c1ccccc1"
+        assert _radicals(new_mol) == []
+        assert new_mol.GetNumAtoms() == 12
+        assert len(_Chem.GetMolFrags(new_mol)) == 1
+        assert "Hydrogens adjusted" in w.context.show_status_message.call_args[0][0]
         w.destroy()
 
     def test_adjust_hydrogens_no_molecule_shows_message(self, qapp):

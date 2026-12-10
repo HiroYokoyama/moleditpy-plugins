@@ -830,6 +830,8 @@ class TestAdjustHydrogensUnit:
                 "sanitize_or_clear_aromaticity": _sanitize,
                 "logging": MagicMock(),
                 "QMessageBox": MagicMock(),
+                "detached_hydrogen_indices": lambda mol, scope: [],
+                "reopen_hydrogen_valence": lambda rw, scope: 0,
             },
         )
 
