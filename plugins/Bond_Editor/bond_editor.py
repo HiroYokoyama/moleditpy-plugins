@@ -23,7 +23,7 @@ from functools import partial
 
 
 PLUGIN_NAME = "Bond Editor"
-PLUGIN_VERSION = "2026.10.19"
+PLUGIN_VERSION = "2026.12.10"
 PLUGIN_SUPPORTED_MOLEDITPY_VERSION = ">=5.0.0, <6.0.0"
 PLUGIN_AUTHOR = "HiroYokoyama"
 PLUGIN_DESCRIPTION = (
@@ -106,6 +106,52 @@ def sanitize_or_clear_aromaticity(rw):
             Chem.GetSSSR(rw)
         except (RuntimeError, AttributeError, ValueError) as _e2:
             logging.warning("[%s] property cache fallback: %s", PLUGIN_NAME, _e2)
+
+
+# A detached hydrogen closer than this to a heavy atom is the one a bond
+# deletion just cut off; a new hydrogen would be placed on top of it.
+_DETACHED_H_DISTANCE = 1.3
+
+
+def detached_hydrogen_indices(mol, scope):
+    """Lone neutral H atoms still sitting at bonding distance of a heavy atom in `scope`."""
+    if not mol.GetNumConformers():
+        return []
+    pos = np.asarray(mol.GetConformer().GetPositions(), dtype=float)
+    heavy = [i for i in scope if mol.GetAtomWithIdx(i).GetAtomicNum() > 1]
+    if not heavy:
+        return []
+    found = []
+    for atom in mol.GetAtoms():
+        if (
+            atom.GetAtomicNum() == 1
+            and atom.GetDegree() == 0
+            and atom.GetFormalCharge() == 0
+        ):
+            dist = np.linalg.norm(pos[heavy] - pos[atom.GetIdx()], axis=1)
+            if float(dist.min()) < _DETACHED_H_DISTANCE:
+                found.append(atom.GetIdx())
+    return found
+
+
+def reopen_hydrogen_valence(rw, scope):
+    """Let heavy atoms in `scope` take implicit hydrogens again.
+
+    A molecule read with all hydrogens explicit (XYZ, most 3D files) marks
+    every atom NoImplicit, so deleting a C-H bond leaves a radical carbon and
+    AddHs adds nothing. Clearing the flag and the radical lets RDKit count the
+    missing hydrogens. Returns the number of atoms changed.
+    """
+    changed = 0
+    for idx in scope:
+        atom = rw.GetAtomWithIdx(idx)
+        if atom.GetAtomicNum() <= 1:
+            continue
+        if atom.GetNoImplicit() or atom.GetNumRadicalElectrons():
+            atom.SetNoImplicit(False)
+            atom.SetNumRadicalElectrons(0)
+            changed += 1
+    return changed
 
 
 class _ClickFilter(QObject):
@@ -792,10 +838,15 @@ class BondEditorWindow(QWidget):
             rw = Chem.RWMol(mol)
             rw.UpdatePropertyCache(strict=False)
 
-            removed = self._excess_hydrogen_indices(rw)
+            scope = range(rw.GetNumAtoms())
+            removed = sorted(
+                set(self._excess_hydrogen_indices(rw))
+                | set(detached_hydrogen_indices(rw, scope))
+            )
             for idx in sorted(removed, reverse=True):
                 rw.RemoveAtom(idx)
 
+            reopen_hydrogen_valence(rw, range(rw.GetNumAtoms()))
             sanitize_or_clear_aromaticity(rw)
 
             new_mol = Chem.AddHs(rw, addCoords=True)

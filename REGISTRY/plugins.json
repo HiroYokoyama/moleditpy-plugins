@@ -1176,7 +1176,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "XYZ Editor",
-    "version": "2026.10.19",
+    "version": "2026.12.10",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "description": "A table-based editor for atom coordinates and symbols, supporting ghost atoms, adding and deleting atoms.",
@@ -1189,8 +1189,8 @@
       "PySide6-Essentials"
     ],
     "downloadUrl": "../plugins/XYZ_Editor/xyz_editor.py",
-    "lastUpdated": "2026-10-19",
-    "sha256": "d9c23bb7b8096d9b11a9163541dd0958522c2e91c5cd4d7c0b3fa50ffef22772",
+    "lastUpdated": "2026-12-10",
+    "sha256": "c740e54aa06ea56ee0d1871a809649660f29d4541a991744ac4a2680d52038c0",
     "firstAppeared": "2026-01-03",
     "supported_python_version": ">=3.9, <3.15",
     "supported_os": [
@@ -2167,7 +2167,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "Bond Editor",
-    "version": "2026.10.19",
+    "version": "2026.12.10",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "description": "A table-based bond editor: add/delete bonds, change bond order, and set bond lengths by moving one side of the bond. In the 3D view pick a mode to select a bond by clicking it, or create a bond by clicking two atoms.",
@@ -2181,8 +2181,8 @@
       "numpy"
     ],
     "downloadUrl": "../plugins/Bond_Editor/bond_editor.py",
-    "lastUpdated": "2026-10-19",
-    "sha256": "7b0e7e650e4d871ac6797c530f789a42c8ee9517b4aad5e9c24dfd0dce6cad6d",
+    "lastUpdated": "2026-12-10",
+    "sha256": "2d3512611c7b76acf37a9b704f0c71543e2c4a815faf8cdfb0a038af9aebcf71",
     "firstAppeared": "2026-07-15",
     "supported_python_version": ">=3.9, <3.15",
     "supported_os": [

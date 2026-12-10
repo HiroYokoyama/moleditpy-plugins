@@ -1420,6 +1420,8 @@ def _adjust_h_fn(added=2, sanitize_raises=False, record=None):
             "Chem": chem_ns,
             "QMessageBox": MagicMock(),
             "sanitize_or_clear_aromaticity": _sanitize_helper(chem_ns),
+            "detached_hydrogen_indices": lambda mol, scope: [],
+            "reopen_hydrogen_valence": lambda rw, scope: 0,
         },
     )
 
