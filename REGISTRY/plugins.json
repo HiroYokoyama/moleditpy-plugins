@@ -3846,11 +3846,11 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "Quantum ESPRESSO Result Analyzer",
-    "version": "0.0.8",
+    "version": "0.0.9",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_quantum_espresso_result_analyzer",
-    "description": "[Under development] Analyzer for Quantum ESPRESSO pw.x output files (.out, .log, .pwo): structure and cell, optimization and MD steps, forces, stress, cell changes, SCF trace, bands, DOS, energy terms; post-processing: PDOS and fat bands (projwfc.x), dos.x, bands.x, phonons (matdyn.x), IR / Raman modes (ph.x, dynmat.x), epsilon.x.",
+    "description": "[Under development] Analyzer for Quantum ESPRESSO pw.x output files (.out, .log, .pwo): structure and cell, optimization and MD steps, forces, stress, cell changes, SCF trace, bands, DOS, energy terms; post-processing: PDOS and fat bands (projwfc.x), dos.x, bands.x, phonons and modes (matdyn.x), IR / Raman modes (ph.x, dynmat.x), epsilon.x.",
     "tags": [
       "Analysis",
       "DFT",
@@ -3862,9 +3862,9 @@
       "matplotlib",
       "Pillow"
     ],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_quantum_espresso_result_analyzer/releases/download/v0.0.8/quantum_espresso_result_analyzer_0.0.8.zip",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_quantum_espresso_result_analyzer/releases/download/v0.0.9/quantum_espresso_result_analyzer_0.0.9.zip",
     "lastUpdated": "2026-12-10",
-    "sha256": "1b150e1bcebc7c98ba007a0570dca482d181ae73679ab3258b1a9e9741b9cb0d",
+    "sha256": "9b0c2c7afd8c0b22f2bfe484ee5fd81268a10c4aa7b710ae727f66865564f023",
     "firstAppeared": "2026-12-10",
     "supported_python_version": ">=3.9, <3.15",
     "supported_os": [
