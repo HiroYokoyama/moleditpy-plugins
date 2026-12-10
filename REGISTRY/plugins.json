@@ -3840,5 +3840,40 @@
       "WSL"
     ],
     "license": "LGPL-3.0-or-later"
+  },
+  {
+    "id": "quantum_espresso_result_analyzer",
+    "visible": true,
+    "supported_moleditpy_version": ">=5.0.0, <6.0.0",
+    "name": "Quantum ESPRESSO Result Analyzer",
+    "version": "0.0.3",
+    "author": "HiroYokoyama",
+    "authorUrl": "https://github.com/HiroYokoyama",
+    "projectUrl": "https://github.com/HiroYokoyama/moleditpy_quantum_espresso_result_analyzer",
+    "description": "[Under development] Analyzer for Quantum ESPRESSO pw.x output files (.out, .log, .pwo): structure and cell, optimization and MD steps, forces, stress, cell changes, SCF trace, bands, DOS, energy terms.",
+    "tags": [
+      "Analysis",
+      "DFT",
+      "File",
+      "Periodic"
+    ],
+    "dependencies": [
+      "rdkit",
+      "PySide6-Essentials",
+      "matplotlib",
+      "Pillow"
+    ],
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_quantum_espresso_result_analyzer/releases/download/v0.0.3/quantum_espresso_result_analyzer_0.0.3.zip",
+    "lastUpdated": "2026-12-10",
+    "sha256": "f9f9adeb1491cbc93d31b2fce84953915d70d991f35c0ae17b7cd482e1928f4b",
+    "firstAppeared": "2026-12-10",
+    "supported_python_version": ">=3.9, <3.15",
+    "supported_os": [
+      "Windows",
+      "macOS",
+      "Linux",
+      "WSL"
+    ],
+    "license": "LGPL-3.0-or-later"
   }
 ]
