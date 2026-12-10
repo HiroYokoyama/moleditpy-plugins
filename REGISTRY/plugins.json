@@ -3846,7 +3846,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "Quantum ESPRESSO Result Analyzer",
-    "version": "0.0.9",
+    "version": "0.1.0",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_quantum_espresso_result_analyzer",
@@ -3862,9 +3862,9 @@
       "matplotlib",
       "Pillow"
     ],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_quantum_espresso_result_analyzer/releases/download/v0.0.9/quantum_espresso_result_analyzer_0.0.9.zip",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_quantum_espresso_result_analyzer/releases/download/v0.1.0/quantum_espresso_result_analyzer_0.1.0.zip",
     "lastUpdated": "2026-12-10",
-    "sha256": "9b0c2c7afd8c0b22f2bfe484ee5fd81268a10c4aa7b710ae727f66865564f023",
+    "sha256": "132707c304fb34c6a2b4dc6d489a44fee07c713595a9f20ce86fb068a70c9adc",
     "firstAppeared": "2026-12-10",
     "supported_python_version": ">=3.9, <3.15",
     "supported_os": [
