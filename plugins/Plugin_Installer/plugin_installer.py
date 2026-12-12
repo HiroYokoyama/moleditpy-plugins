@@ -15,6 +15,7 @@ import urllib.parse
 import urllib.request
 import urllib.error
 import ast
+import gc
 import html
 import logging
 from PySide6.QtCore import QThread, Signal, Qt, QTimer, QUrl
@@ -45,7 +46,7 @@ import tempfile
 
 # --- Metadata ---
 PLUGIN_NAME = "Plugin Installer"
-PLUGIN_VERSION = "2026.11.22"
+PLUGIN_VERSION = "2026.12.12"
 PLUGIN_SUPPORTED_MOLEDITPY_VERSION = ">=5.0.0, <6.0.0"
 PLUGIN_SUPPORTED_PYTHON_VERSION = ">=3.9, <3.15"
 PLUGIN_SUPPORTED_OS = ["Windows", "macOS", "Linux", "WSL"]
@@ -1176,6 +1177,18 @@ def _row_color(row):
 # ---------------------------------------------------------------------------
 
 
+def _collect_garbage_on_main_thread() -> None:
+    """Free pending reference cycles here, before the fetch thread starts.
+
+    The cyclic collector runs on whichever thread is allocating, and the fetch
+    thread allocates heavily while parsing JSON. A Qt object caught in a cycle
+    (another plugin's menu action, say) would then be destroyed on that thread,
+    and macOS aborts the process when a main-menu item is removed off the main
+    thread. Collecting first destroys such objects on the main thread instead.
+    """
+    gc.collect()
+
+
 class _FetchWorker(QThread):
     """Fetches the PyPI app version and remote registry JSON in a background thread."""
 
@@ -1617,6 +1630,7 @@ class PluginInstallerWindow(QDialog):
 
         self._fetch_worker = _FetchWorker(pkg_name, REMOTE_JSON_URL)
         self._fetch_worker.done.connect(self._on_fetch_done)
+        _collect_garbage_on_main_thread()
         self._fetch_worker.start()
 
     def _on_fetch_done(self, pypi_ver: str, remote_data: list) -> None:

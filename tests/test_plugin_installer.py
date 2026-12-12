@@ -692,6 +692,42 @@ class TestSanitizeAndQuoteDependency:
 
 
 # ---------------------------------------------------------------------------
+# _collect_garbage_on_main_thread — cycles die on the caller's thread
+# ---------------------------------------------------------------------------
+
+
+class TestCollectGarbageOnMainThread:
+    def test_calls_gc_collect(self):
+        with patch.object(PI.gc, "collect") as collect:
+            PI._collect_garbage_on_main_thread()
+        collect.assert_called_once_with()
+
+    def test_cycle_is_finalized_on_the_calling_thread(self):
+        import gc
+        import threading
+
+        finalized_on = []
+
+        class _Node:
+            def __del__(self):
+                finalized_on.append(threading.get_ident())
+
+        was_enabled = gc.isenabled()
+        gc.disable()
+        try:
+            node = _Node()
+            node.self_ref = node
+            del node
+            assert finalized_on == []
+            PI._collect_garbage_on_main_thread()
+        finally:
+            if was_enabled:
+                gc.enable()
+
+        assert finalized_on == [threading.get_ident()]
+
+
+# ---------------------------------------------------------------------------
 # _FetchWorker — network fetch logic
 # ---------------------------------------------------------------------------
 

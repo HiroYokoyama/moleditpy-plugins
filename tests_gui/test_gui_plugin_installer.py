@@ -1684,6 +1684,90 @@ class TestCheckUpdates:
         WorkerCls.assert_called_once()
         WorkerCls.return_value.start.assert_called_once()
 
+    def test_check_updates_collects_garbage_before_starting_worker(
+        self, bare_installer
+    ):
+        from unittest.mock import MagicMock, patch
+
+        calls = MagicMock()
+        with patch.object(_plugin_installer, "_FetchWorker") as WorkerCls, patch.object(
+            _plugin_installer.gc, "collect", calls.collect
+        ):
+            WorkerCls.return_value.start = calls.start
+            bare_installer._fetch_worker = None
+            bare_installer.check_updates()
+
+        assert [c[0] for c in calls.mock_calls] == ["collect", "start"]
+
+    def test_running_worker_skips_collection(self, bare_installer):
+        from unittest.mock import MagicMock, patch
+
+        running = MagicMock()
+        running.isRunning.return_value = True
+        bare_installer._fetch_worker = running
+        with patch.object(_plugin_installer.gc, "collect") as collect:
+            bare_installer.check_updates()
+        collect.assert_not_called()
+
+    def test_cyclic_menubar_action_dies_on_main_thread_before_fetch(
+        self, bare_installer, qapp
+    ):
+        """Regression for the macOS NSMenu abort (Qt 6.9, Python 3.9).
+
+        A Python-owned QAction left on a menu bar inside a reference cycle used
+        to be collected by the fetch thread's JSON parsing. It must now be
+        destroyed on the main thread, before that thread exists.
+        """
+        import gc
+        import threading
+        from unittest.mock import patch
+
+        from PySide6.QtCore import Qt
+        from PySide6.QtGui import QAction
+        from PySide6.QtWidgets import QMenuBar
+
+        menu_bar = QMenuBar()
+        destroyed_on = []
+        started_on = []
+        real_start = _plugin_installer._FetchWorker.start
+
+        def _record_start(worker, *args):
+            started_on.append(len(destroyed_on))
+            real_start(worker, *args)
+
+        was_enabled = gc.isenabled()
+        gc.disable()
+        try:
+            action = QAction("cyclic")
+            menu_bar.addAction(action)
+            action.destroyed.connect(
+                lambda *_: destroyed_on.append(threading.get_ident()),
+                Qt.ConnectionType.DirectConnection,
+            )
+            action.cycle = action
+            del action
+            assert len(menu_bar.actions()) == 1
+
+            with patch.object(
+                _plugin_installer._FetchWorker, "_fetch_pypi", lambda self: "5.0.0"
+            ), patch.object(
+                _plugin_installer._FetchWorker, "_fetch_remote", lambda self: []
+            ), patch.object(
+                _plugin_installer._FetchWorker, "start", _record_start
+            ):
+                bare_installer._fetch_worker = None
+                bare_installer.check_updates()
+                worker = bare_installer._fetch_worker
+                assert worker.wait(10000)
+        finally:
+            if was_enabled:
+                gc.enable()
+
+        assert destroyed_on == [threading.get_ident()]
+        assert started_on == [1]
+        assert menu_bar.actions() == []
+        worker.done.disconnect()
+
     def test_check_updates_cancels_inflight_worker(self, bare_installer):
         from unittest.mock import MagicMock, patch
 
