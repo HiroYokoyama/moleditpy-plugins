@@ -60,58 +60,73 @@ def _load_module():
     # has already imported the real PySide6 during collection. Otherwise the plugin
     # subclasses the real QDialog and object.__new__() on a sip type is unsafe
     # (this is why the suite passed in CI, where PySide6 is absent, but failed
-    # locally with PySide6 installed). The real modules are restored afterwards.
-    _saved_pyside6 = {
-        key: sys.modules.get(key)
-        for key in ("PySide6", "PySide6.QtWidgets", "PySide6.QtGui", "PySide6.QtCore")
-    }
-    if True:  # force the stub regardless of any real PySide6 already imported
-        pyside6 = types.ModuleType("PySide6")
-        pyside6.QtWidgets = types.ModuleType("PySide6.QtWidgets")
-        pyside6.QtGui = types.ModuleType("PySide6.QtGui")
+    # locally with PySide6 installed). The plugin only imports PySide6 at module
+    # level, so the real modules are restored as soon as it has loaded: leaving
+    # the stub in place crashes pytest-qt when it is bound to the real PySide6.
+    stub_keys = ("PySide6", "PySide6.QtWidgets", "PySide6.QtGui", "PySide6.QtCore")
+    saved_pyside6 = {key: sys.modules.get(key) for key in stub_keys}
 
-        # QDialog needs to be a real class (it's subclassed by PluginInstallerWindow
-        # and PluginDetailsDialog).  Everything else stays as MagicMock.
-        for name in [
-            "QVBoxLayout",
-            "QHBoxLayout",
-            "QLabel",
-            "QTableWidget",
-            "QTableWidgetItem",
-            "QPushButton",
-            "QHeaderView",
-            "QMessageBox",
-            "QAbstractItemView",
-            "QApplication",
-            "QCheckBox",
-            "QLineEdit",
-            "QProgressBar",
-            "QProgressDialog",
-        ]:
-            setattr(pyside6.QtWidgets, name, MagicMock())
-        pyside6.QtWidgets.QDialog = _FakeQDialog
+    pyside6 = types.ModuleType("PySide6")
+    pyside6.QtWidgets = types.ModuleType("PySide6.QtWidgets")
+    pyside6.QtGui = types.ModuleType("PySide6.QtGui")
 
-        for name in ["QColor", "QDesktopServices"]:
-            setattr(pyside6.QtGui, name, MagicMock())
+    # QDialog needs to be a real class (it's subclassed by PluginInstallerWindow
+    # and PluginDetailsDialog).  Everything else stays as MagicMock.
+    for name in [
+        "QVBoxLayout",
+        "QHBoxLayout",
+        "QLabel",
+        "QTableWidget",
+        "QTableWidgetItem",
+        "QPushButton",
+        "QHeaderView",
+        "QMessageBox",
+        "QAbstractItemView",
+        "QApplication",
+        "QCheckBox",
+        "QLineEdit",
+        "QProgressBar",
+        "QProgressDialog",
+    ]:
+        setattr(pyside6.QtWidgets, name, MagicMock())
+    pyside6.QtWidgets.QDialog = _FakeQDialog
 
-        pyside6.QtCore = types.ModuleType("PySide6.QtCore")
-        # QThread needs to be a real class (it's subclassed by _FetchWorker).
-        pyside6.QtCore.QThread = _FakeQThread
-        for name in ["QTimer", "Signal", "Qt", "QUrl"]:
-            setattr(pyside6.QtCore, name, MagicMock())
+    for name in ["QColor", "QDesktopServices"]:
+        setattr(pyside6.QtGui, name, MagicMock())
 
-        sys.modules["PySide6"] = pyside6
-        sys.modules["PySide6.QtWidgets"] = pyside6.QtWidgets
-        sys.modules["PySide6.QtGui"] = pyside6.QtGui
-        sys.modules["PySide6.QtCore"] = pyside6.QtCore
+    pyside6.QtCore = types.ModuleType("PySide6.QtCore")
+    # QThread needs to be a real class (it's subclassed by _FetchWorker).
+    pyside6.QtCore.QThread = _FakeQThread
+    for name in ["QTimer", "Signal", "Qt", "QUrl"]:
+        setattr(pyside6.QtCore, name, MagicMock())
 
-    spec = importlib.util.spec_from_file_location("plugin_installer", PLUGIN_PATH)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
+    sys.modules["PySide6"] = pyside6
+    sys.modules["PySide6.QtWidgets"] = pyside6.QtWidgets
+    sys.modules["PySide6.QtGui"] = pyside6.QtGui
+    sys.modules["PySide6.QtCore"] = pyside6.QtCore
+
+    try:
+        spec = importlib.util.spec_from_file_location("plugin_installer", PLUGIN_PATH)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+    finally:
+        for key, original in saved_pyside6.items():
+            if original is None:
+                sys.modules.pop(key, None)
+            else:
+                sys.modules[key] = original
     return mod
 
 
 PI = _load_module()
+
+
+def test_loading_restores_the_real_pyside6_modules():
+    keys = ("PySide6", "PySide6.QtWidgets", "PySide6.QtGui", "PySide6.QtCore")
+    before = {key: sys.modules.get(key) for key in keys}
+    mod = _load_module()
+    assert {key: sys.modules.get(key) for key in keys} == before
+    assert isinstance(mod.QDialog, type) and mod.QDialog.__module__ == __name__
 
 
 # ---------------------------------------------------------------------------
@@ -2054,8 +2069,15 @@ def _fake_pkg(monkeypatch, top, version):
 
 
 def _block_pkg(monkeypatch, top):
-    """Make ``import <top>`` raise ImportError even if really installed."""
+    """Make ``import <top>`` raise ImportError even if really installed.
+
+    Submodules an earlier test already imported are blocked too: a cached
+    ``<top>.utils.constants`` would otherwise be returned without ever
+    looking at the blocked parent.
+    """
     monkeypatch.setitem(sys.modules, top, None)
+    for name in [key for key in sys.modules if key.startswith(f"{top}.")]:
+        monkeypatch.setitem(sys.modules, name, None)
 
 
 class TestAppVersionDetection:
