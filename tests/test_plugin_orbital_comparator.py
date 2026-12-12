@@ -14,10 +14,13 @@ geometry assertion would pass vacuously.
 from __future__ import annotations
 
 import numpy as _ensure_real_numpy_imported  # noqa: F401
+import sys
+import types
+
 import pytest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 from conftest import (
     extract_function,
@@ -1385,7 +1388,14 @@ class TestColourPicking:
         chosen.name.return_value = hex_c
         env.mod.QColorDialog = MagicMock()
         env.mod.QColorDialog.getColor.return_value = chosen
-        env.win.pick_color(slot, which)
+        # pick_color imports QColor inside the method; supply a stub for that
+        # call only, since the unit suite runs without PySide6 in CI.
+        qtgui = types.ModuleType("PySide6.QtGui")
+        qtgui.QColor = MagicMock()
+        pyside6 = types.ModuleType("PySide6")
+        pyside6.QtGui = qtgui
+        with patch.dict(sys.modules, {"PySide6": pyside6, "PySide6.QtGui": qtgui}):
+            env.win.pick_color(slot, which)
 
     def test_a_chosen_colour_is_stored(self, comparator):
         slot = _fill(comparator, 2)

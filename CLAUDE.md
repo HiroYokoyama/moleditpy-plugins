@@ -29,6 +29,16 @@ python -m pytest tests/ -q
 QT_QPA_PLATFORM=offscreen PYTEST_QT_API=pyside6 python -m pytest tests_gui/ -q
 ```
 
+The unit suite must pass whatever pytest-qt is bound to (PySide6, PyQt6, or
+pytest-qt not installed, as in CI), so a stray `PYTEST_QT_API=pyside6` left
+in the shell is harmless. A unit test that stubs a module in `sys.modules`
+must put the real one back once it is done: a fake `PySide6` left behind
+makes pytest-qt, when bound to the real PySide6, crash with an access
+violation in `_process_events` before the next test. Blocking a package
+with `sys.modules[name] = None` must also block its already-imported
+submodules, or `import_module("<pkg>.utils.constants")` returns the cached
+one.
+
 Both suites must be green, with no test left failing or newly skipped. There is
 no pass-count to compare against — it changes with every added test, so a
 remembered number only ever tells you it has changed, not whether anything
