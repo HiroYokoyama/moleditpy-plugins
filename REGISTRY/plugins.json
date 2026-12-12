@@ -756,7 +756,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "Plugin Installer",
-    "version": "2026.11.22",
+    "version": "2026.12.12",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "description": "Checks for updates, installs new plugins, and allows manual reinstallation.",
@@ -767,8 +767,8 @@
       "PySide6-Essentials"
     ],
     "downloadUrl": "../plugins/Plugin_Installer/plugin_installer.py",
-    "lastUpdated": "2026-11-22",
-    "sha256": "f3227892d527a27a0349fc33d51a22d0cc76d0bb47c172b46dd2e90d84b969bb",
+    "lastUpdated": "2026-12-12",
+    "sha256": "cc4f499e4340fb5897d7f88684713ca79d1096f25a25d26c90f4a64085a3fc1b",
     "firstAppeared": "2026-01-04",
     "supported_python_version": ">=3.9, <3.15",
     "supported_os": [
