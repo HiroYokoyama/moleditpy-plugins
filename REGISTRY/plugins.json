@@ -2451,7 +2451,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "Job Manager",
-    "version": "3.22.0",
+    "version": "3.22.1",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_job_manager",
@@ -2464,9 +2464,9 @@
       "paramiko",
       "cryptography"
     ],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_job_manager/releases/download/v3.22.0/job_manager_3.22.0.zip",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_job_manager/releases/download/v3.22.1/job_manager_3.22.1.zip",
     "lastUpdated": "2026-12-13",
-    "sha256": "f42ab65512a27ba3a5affe2ebe38984014999fbac51ddb45c2c4a77289297954",
+    "sha256": "38f2fcb55966303e5d63e1df4c6c7ebaf893a74a924d2c2b11620e18f0f1c1ef",
     "firstAppeared": "2026-08-06",
     "supported_os": [
       "Windows",
