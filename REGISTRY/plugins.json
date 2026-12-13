@@ -2805,7 +2805,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "HOMA Analyzer",
-    "version": "0.1.4",
+    "version": "0.1.5",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_homa_analyzer",
@@ -2820,9 +2820,9 @@
       "pyvista",
       "rdkit"
     ],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_homa_analyzer/releases/download/v0.1.4/homa_analyzer_0.1.4.zip",
-    "lastUpdated": "2026-10-31",
-    "sha256": "63566c2c0e232c62f7c3c8315a81ecd4ba0a1c61800085bc57c4e7ac42a23cb1",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_homa_analyzer/releases/download/v0.1.5/homa_analyzer_0.1.5.zip",
+    "lastUpdated": "2026-12-13",
+    "sha256": "51bcdb8d0e4ed3e1e2b1b9586dfcf22bd4d8c3b597e87fcbb9fc830a6d8e032c",
     "firstAppeared": "2026-10-30",
     "supported_python_version": ">=3.9, <3.15",
     "supported_os": [
