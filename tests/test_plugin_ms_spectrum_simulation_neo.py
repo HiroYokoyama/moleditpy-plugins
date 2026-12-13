@@ -766,3 +766,32 @@ def test_repeated_isotope_convolution_does_not_accumulate_mass_rounding():
     expected = 1000 * _ms.HYDROGEN_ISOTOPE_MASSES["D"] - 0.00054858
     assert mz == pytest.approx(expected, abs=1e-8)
     assert peaks[0][0] == pytest.approx(expected, abs=1e-8)
+
+
+@pytest.mark.parametrize("n_carbon", [60, 100, 500])
+def test_large_carbon_envelope_matches_exact_binomial(n_carbon):
+    """Regression: per-atom 0.1% / 1e-5 pruning clipped high-mass isotope tails
+    on medium-to-large molecules (e.g. C60 off by 1.5%, C500 M+11 vanished)."""
+    import math
+
+    fake = _FakeDialogForPeaks(f"C{n_carbon}", charge=1)
+    peaks, _, _, _ = _calculate_peaks(fake)
+    p12, p13 = 0.9893, 0.0107
+    exact = [
+        math.comb(n_carbon, k) * (p12 ** (n_carbon - k)) * (p13**k)
+        for k in range(n_carbon + 1)
+    ]
+    max_p = max(exact)
+    expected = [
+        (
+            n_carbon * 12.0 + k * (13.0033548378 - 12.0) - _ELECTRON_MASS,
+            prob / max_p * 100.0,
+        )
+        for k, prob in enumerate(exact)
+        if prob / max_p * 100.0 > 0.05
+    ]
+
+    assert len(peaks) == len(expected)
+    for (got_m, got_i), (exp_m, exp_i) in zip(peaks, expected):
+        assert got_m == pytest.approx(exp_m, abs=1e-4)
+        assert got_i == pytest.approx(exp_i, abs=1e-3)

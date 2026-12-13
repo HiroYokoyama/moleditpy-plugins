@@ -583,7 +583,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "MS Spectrum Simulation Neo",
-    "version": "2026.10.24",
+    "version": "2026.12.13",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "description": "Simulates the isotope pattern of the molecular ion (M, or an adduct ion such as [M+H]+ or [M+Na]+) for the currently loaded molecule. Fragment peaks are not simulated. Includes Gaussian broadening and interactive zoom/pan.",
@@ -596,8 +596,8 @@
       "PySide6-Essentials"
     ],
     "downloadUrl": "../plugins/MS_Spectrum_Simulation_Neo/ms_spectrum_neo.py",
-    "lastUpdated": "2026-10-24",
-    "sha256": "9e1e5f06ffa39990f2630e9277ff98cebd4ed6a350660bbef3a3ea0e8f211b07",
+    "lastUpdated": "2026-12-13",
+    "sha256": "0b190187489cf8f2cc4da6c9d303028ef52af7da78bf4c3dabc19d0cc59731c5",
     "firstAppeared": "2025-12-18",
     "supported_python_version": ">=3.9, <3.15",
     "supported_os": [
