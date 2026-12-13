@@ -57,7 +57,7 @@ except ImportError:
     Descriptors = None
     Draw = None
 
-PLUGIN_VERSION = "2026.10.24"
+PLUGIN_VERSION = "2026.12.13"
 PLUGIN_SUPPORTED_MOLEDITPY_VERSION = ">=5.0.0, <6.0.0"
 PLUGIN_AUTHOR = "HiroYokoyama"
 
@@ -806,44 +806,65 @@ class MSSpectrumDialog(QDialog):
             # Unrecognized element -> Invalid Formula -> Hide Spectrum
             return [], 0.0, 0.0, 0.0
 
-        for sym, count in final_counts.items():
-            atom_iso_dist = iso_dists[sym]
-
-            # Convolve 'count' times
-            for _ in range(count):
-                new_peaks = {}
-                for m1, p1 in current_dist:
-                    if p1 < 1e-5:
+        def _convolve(dist_a, dist_b):
+            new_peaks = {}
+            for m1, p1 in dist_a:
+                for m2, p2 in dist_b:
+                    m = m1 + m2
+                    p = p1 * p2
+                    if p <= 0.0:
                         continue
-                    for m2, p2 in atom_iso_dist:
-                        m = m1 + m2
-                        p = p1 * p2
-                        m_bin = round(m, 6)
-                        weighted_mass, probability = new_peaks.get(m_bin, (0.0, 0.0))
-                        new_peaks[m_bin] = (weighted_mass + m * p, probability + p)
+                    m_bin = round(m, 6)
+                    weighted_mass, probability = new_peaks.get(m_bin, (0.0, 0.0))
+                    new_peaks[m_bin] = (weighted_mass + m * p, probability + p)
 
-                sorted_p = sorted((weighted_mass / probability, probability)
-                                  for weighted_mass, probability in new_peaks.values()
-                                  if probability > 0)
+            sorted_p = sorted(
+                (weighted_mass / probability, probability)
+                for weighted_mass, probability in new_peaks.values()
+                if probability > 0.0
+            )
 
-                merged = []
-                if sorted_p:
-                    curr_m, curr_p = sorted_p[0]
-                    for m, p in sorted_p[1:]:
-                        if m - curr_m < 0.005:
-                            total = curr_p + p
-                            curr_m = (curr_m * curr_p + m * p) / total
-                            curr_p = total
-                        else:
-                            merged.append((curr_m, curr_p))
-                            curr_m, curr_p = m, p
-                    merged.append((curr_m, curr_p))
+            merged = []
+            if sorted_p:
+                curr_m, curr_p = sorted_p[0]
+                for m, p in sorted_p[1:]:
+                    if m - curr_m < 0.005:
+                        total = curr_p + p
+                        curr_m = (curr_m * curr_p + m * p) / total
+                        curr_p = total
+                    else:
+                        merged.append((curr_m, curr_p))
+                        curr_m, curr_p = m, p
+                merged.append((curr_m, curr_p))
 
-                max_p = max(p for m, p in merged) if merged else 1
-                current_dist = [x for x in merged if x[1] > max_p * 0.001]
-                if len(current_dist) > 200:
-                    current_dist.sort(key=lambda x: x[1], reverse=True)
-                    current_dist = current_dist[:200]
+            if not merged:
+                return []
+            max_p = max(p for _m, p in merged)
+            pruned = [(m, p) for m, p in merged if p > max_p * 1e-8]
+            if len(pruned) > 1000:
+                pruned.sort(key=lambda x: x[1], reverse=True)
+                pruned = pruned[:1000]
+                pruned.sort(key=lambda x: x[0])
+            total_p = sum(p for _m, p in pruned)
+            if total_p > 0.0:
+                pruned = [(m, p / total_p) for m, p in pruned]
+            return pruned
+
+        def _power_dist(dist, count):
+            result = [(0.0, 1.0)]
+            base = dist
+            n = count
+            while n > 0:
+                if n & 1:
+                    result = _convolve(result, base)
+                n >>= 1
+                if n > 0:
+                    base = _convolve(base, base)
+            return result
+
+        for sym, count in final_counts.items():
+            elem_dist = _power_dist(iso_dists[sym], count)
+            current_dist = _convolve(current_dist, elem_dist)
 
         # 4. Adjust for Charge (m/z)
         if charge_val == 0:
