@@ -3026,7 +3026,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "GAMESS Result Analyzer",
-    "version": "2.0.1",
+    "version": "2.0.2",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_gamess_result_analyzer",
@@ -3042,9 +3042,9 @@
       "matplotlib",
       "Pillow"
     ],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_gamess_result_analyzer/releases/download/v2.0.1/gamess_result_analyzer_2.0.1.zip",
-    "lastUpdated": "2026-12-13",
-    "sha256": "8a87f84fbbc6bb9d42bb9aee48c71645a636cfc4e38a37b95a7120ed7fb97baa",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_gamess_result_analyzer/releases/download/v2.0.2/gamess_result_analyzer_2.0.2.zip",
+    "lastUpdated": "2026-12-14",
+    "sha256": "0aae4591674f05a7504abf28a540391c606c66a0120a71a5ba9999245ee31923",
     "firstAppeared": "2026-11-08",
     "supported_python_version": ">=3.9, <3.15",
     "supported_os": [
