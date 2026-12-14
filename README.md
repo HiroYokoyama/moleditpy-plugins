@@ -8,7 +8,7 @@
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.18140902.svg)](https://doi.org/10.5281/zenodo.18140902)
 [![](https://img.shields.io/static/v1?label=Sponsor&message=%E2%9D%A4&logo=GitHub&color=%23fe8e86)](https://github.com/sponsors/HiroYokoyama)
 
-The official plugin collection for [MoleditPy](https://github.com/HiroYokoyama/python_molecular_editor): input generators for ten quantum-chemistry codes, result and cube-file analyzers, rendering exports, and AI integrations.
+The official plugin collection for [MoleditPy](https://github.com/HiroYokoyama/python_molecular_editor): input generators for twenty computational codes (fourteen quantum-chemistry, three periodic, and three molecular-dynamics), result and cube-file analyzers, rendering exports, and AI integrations.
 
 **[Website](https://hiroyokoyama.github.io/moleditpy-plugins/)** · **[Plugin Explorer](https://hiroyokoyama.github.io/moleditpy-plugins/explorer/)** · **[Plugin catalogue](https://github.com/HiroYokoyama/moleditpy-plugins/wiki/Official-Plugins)** · **[What you can do with plugins](https://github.com/HiroYokoyama/moleditpy-plugins/wiki/What-You-Can-Do-with-Plugins)**
 
@@ -30,7 +30,7 @@ The official plugin collection for [MoleditPy](https://github.com/HiroYokoyama/p
 | Plugin | What it does |
 | :--- | :--- |
 | [Gaussian Input Generator Pro](https://github.com/HiroYokoyama/moleditpy_gaussian_input_generator_pro) | Gaussian inputs with a route builder, presets, constraints, and a live preview |
-| [ORCA Input Generator Pro](https://github.com/HiroYokoyama/moleditpy_orca_input_generator_pro) | ORCA 5/6 inputs with a keyword builder and annotated %block templates |
+| [ORCA Input Generator Pro](https://github.com/HiroYokoyama/moleditpy_orca_input_generator_pro) | ORCA 4–7 inputs (version selector, default 7) with a keyword builder and annotated %block templates |
 | [Job Manager](https://github.com/HiroYokoyama/moleditpy_job_manager) | Submits jobs to remote clusters over SSH, tracks the queue, and fetches results |
 | [ORCA Result Analyzer](https://github.com/HiroYokoyama/moleditpy_orca_result_analyzer_plugin) | Orbitals, vibrations, TDDFT, NMR, charges, and more from ORCA output files |
 | [PySCF Calculator](https://github.com/HiroYokoyama/moleditpy_pyscf-calculator) | Runs PySCF single points, optimizations, and frequencies, then shows orbitals and ESP (macOS, Linux, WSL) |
@@ -39,7 +39,7 @@ The official plugin collection for [MoleditPy](https://github.com/HiroYokoyama/p
 | xTB Optimizer | GFN2-xTB / GFN1-xTB geometry optimization through tblite |
 | Mapped Cube Viewer | Maps a property such as ESP onto an isosurface from two cube files |
 
-All 80+ plugins, with their requirements and supported platforms, are listed in the [Plugin Explorer](https://hiroyokoyama.github.io/moleditpy-plugins/explorer/).
+All 110+ plugins, with their requirements and supported platforms, are listed in the [Plugin Explorer](https://hiroyokoyama.github.io/moleditpy-plugins/explorer/).
 
 ## Installation
 
