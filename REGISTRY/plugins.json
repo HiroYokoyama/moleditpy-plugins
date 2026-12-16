@@ -613,7 +613,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "Elemental Analysis",
-    "version": "2026.10.24",
+    "version": "2026.12.17",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "description": "Calculates the theoretical elemental composition (mass %) of the currently loaded molecule, with optional solvate, and formats the 'Anal. Calcd for' line for publications.",
@@ -625,10 +625,10 @@
       "PySide6-Essentials"
     ],
     "downloadUrl": "../plugins/Elemental_Analysis/elemental_analysis.py",
-    "lastUpdated": "2026-10-24",
-    "sha256": "750aa59f2165d945c55dd054bec0f8451219dda6b0d73cbdf0e06eca1f6cd4e2",
+    "lastUpdated": "2026-12-17",
+    "sha256": "1f634793b02cf6543ef2fc458163514639cb2a4a38ab62e96c96a285baaa2ad8",
     "firstAppeared": "2026-09-26",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
