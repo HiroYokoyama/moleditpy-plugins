@@ -3914,7 +3914,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "OrbMol Calculator",
-    "version": "0.1.1",
+    "version": "0.1.2",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_orbmol_calculator",
@@ -3927,9 +3927,9 @@
       "orb-models",
       "ase"
     ],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_orbmol_calculator/releases/download/v0.1.1/orbmol_calculator_0.1.1.zip",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_orbmol_calculator/releases/download/v0.1.2/orbmol_calculator_0.1.2.zip",
     "lastUpdated": "2026-12-16",
-    "sha256": "efafc9bcc7398210d707d81ff664d573fbbb9eb2c73ec6b4d580ed9d07aec0d5",
+    "sha256": "d451ed55410f9381c7d8483fe68d6a859b934f08d2f7aa25facaf05bdfdc6ecb",
     "firstAppeared": "2026-12-16",
     "supported_python_version": ">=3.12, <3.13",
     "supported_os": [
