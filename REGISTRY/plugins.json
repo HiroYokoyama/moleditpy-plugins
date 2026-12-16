@@ -3726,20 +3726,23 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "Tblite Calculator",
-    "version": "0.1.6",
+    "version": "0.2.0",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_tblite_calculator",
-    "description": "Single-point GFN-xTB calculations via the tblite package: GFN2-xTB, GFN1-xTB and IPEA1-xTB energies, forces, Mulliken charges, dipole, orbital energies and Wiberg bond orders, with ALPB / GBSA solvation and vertical IP / EA. On Windows, install tblite from conda-forge (mamba install -c conda-forge tblite-python) -- PyPI ships no Windows wheels.",
+    "description": "GFN-xTB calculations via the tblite package: GFN2-xTB, GFN1-xTB and IPEA1-xTB energies, forces, Mulliken charges, dipole, orbital energies and Wiberg bond orders, with ALPB / GBSA solvation and vertical IP / EA, plus geometry optimisation and vibrational frequencies (IR spectrum, mode animation) when ASE is installed. On Windows, install tblite from conda-forge (mamba install -c conda-forge tblite-python) -- PyPI ships no Windows wheels.",
     "tags": [
       "Analysis"
     ],
     "dependencies": [
       "tblite"
     ],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_tblite_calculator/releases/download/v0.1.6/tblite_calculator_0.1.6.zip",
-    "lastUpdated": "2026-12-13",
-    "sha256": "7363c0c855d37540042acafc53710c1b8a94e67d3a188b9aaf7794ae24d45351",
+    "optional_dependencies": [
+      "ase"
+    ],
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_tblite_calculator/releases/download/v0.2.0/tblite_calculator_0.2.0.zip",
+    "lastUpdated": "2026-12-16",
+    "sha256": "7ba979565af7a1a2637715651edf13ea41a093b7b4aff6b2ac40b8d0ba3e594c",
     "firstAppeared": "2026-11-29",
     "supported_python_version": ">=3.9, <3.15",
     "supported_os": [
