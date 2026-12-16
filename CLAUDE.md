@@ -134,7 +134,7 @@ git diff -U0 <base> HEAD -- plugins/<Plugin_Dir>/<file>.py   # hunk headers give
 ```python
 PLUGIN_VERSION = "2026.06.25"          # date-based, bump when file changes
 PLUGIN_SUPPORTED_MOLEDITPY_VERSION = ">=5.0.0, <6.0.0"
-PLUGIN_SUPPORTED_PYTHON_VERSION = ">=3.10, <3.15"  # optional; registry scripts default visible plugins to this
+PLUGIN_SUPPORTED_PYTHON_VERSION = ">=3.10"  # optional; registry scripts default visible plugins to this. Add an upper bound only for a real blocker (e.g. a dependency with no wheels for a newer Python)
 PLUGIN_SUPPORTED_OS = ["Windows", "macOS", "Linux", "WSL"]  # optional; declare ONLY when OS-restricted
 PLUGIN_AUTHOR = "HiroYokoyama"
 PLUGIN_NAME = "My Plugin"
@@ -258,14 +258,15 @@ Six GitHub Actions jobs in `.github/workflows/test-plugins.yml`:
 |---|---|---|---|
 | `changes` | — | No | No tests: decides whether anything outside `REGISTRY/` changed, gating the GUI and API jobs |
 | `test-registry` | 3.12 | No | `validate_json.py`, registry integrity tests, and the registry-sync check |
-| `test-plugins` | 3.9 – 3.14 | No | `tests/` except `test_registry` (installs `rdkit`, `scipy`, `pymatgen-core`, `pillow` best-effort) |
-| `test-gui` | 3.9 – 3.14 | Auto-cloned by fixture | `tests_gui/` (real PySide6, `QT_QPA_PLATFORM=offscreen`, plus chemistry/scientific libs best-effort); no pyvista/vtk, so the rendering modules skip |
+| `test-plugins` | 3.9 – 3.15 | No | `tests/` except `test_registry` (installs `rdkit`, `scipy`, `pymatgen-core`, `pillow` best-effort) |
+| `test-gui` | 3.9 – 3.15 | Auto-cloned by fixture | `tests_gui/` (real PySide6, `QT_QPA_PLATFORM=offscreen`, plus chemistry/scientific libs best-effort); no pyvista/vtk, so the rendering modules skip |
 | `test-gui-render` | 3.12 | Auto-cloned by fixture | Only the pyvista/vtk-gated `tests_gui/` modules, with those packages installed under `xvfb-run` |
 | `test-api` | 3.11 | Yes (`--depth 1`) | `test_api.py` only |
 
-The matrix spans the full range declared by `PLUGIN_SUPPORTED_PYTHON_VERSION`
-(`>=3.10, <3.15`). Both matrices use `fail-fast: false` so one interpreter
-failing does not cancel the others.
+The matrix runs from the oldest interpreter a plugin still declares (3.9) to
+the newest released one; the registry default `>=3.10` has no upper bound.
+Both matrices use `fail-fast: false` so one interpreter failing does not
+cancel the others.
 
 The `test-registry` job also runs `scripts/update_intra_repo_metadata.py` and
 fails if it produces a diff. This catches two things at once: a registry left

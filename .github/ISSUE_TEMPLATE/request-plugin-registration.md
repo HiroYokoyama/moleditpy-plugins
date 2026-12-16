@@ -57,7 +57,7 @@ Required and optional Python packages. If external packages are needed, please d
 ### 10. Supported Versions (Required)
 Please declare both `PLUGIN_SUPPORTED_MOLEDITPY_VERSION` and `PLUGIN_SUPPORTED_PYTHON_VERSION` in your plugin code:
 * **Supported MoleditPy Version:** *(Required, e.g., `>=5.0.0, <6.0.0`)*
-* **Supported Python Version:** *(Required, e.g., `>=3.10, <3.15`)*
+* **Supported Python Version:** *(Required, e.g., `>=3.10`)*
 
 ---
 
@@ -70,7 +70,7 @@ Please declare both `PLUGIN_SUPPORTED_MOLEDITPY_VERSION` and `PLUGIN_SUPPORTED_P
      * `PLUGIN_AUTHOR = "..."` (must match your GitHub username / repository owner)
      * `PLUGIN_DESCRIPTION = "..."` (brief summary of functionality)
      * `PLUGIN_SUPPORTED_MOLEDITPY_VERSION = "..."` (e.g. `>=5.0.0, <6.0.0`)
-     * `PLUGIN_SUPPORTED_PYTHON_VERSION = "..."` (e.g. `>=3.10, <3.15`)
+     * `PLUGIN_SUPPORTED_PYTHON_VERSION = "..."` (e.g. `>=3.10`)
    * **Optional constants (declare if applicable):**
      * `PLUGIN_LICENSE = "..."` (SPDX identifier, e.g. `LGPL-3.0-or-later`, `MIT`)
      * `PLUGIN_TAGS = [...]` (e.g. `["Visualization", "Analysis"]`)

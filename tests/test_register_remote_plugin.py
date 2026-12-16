@@ -814,3 +814,10 @@ def test_update_tags_input_fills_gap_when_code_declares_none(mock_file, mock_ext
         "description": "Old wording.",
     }, extra_args=("--tags", "File, DFT"))
     assert entry["tags"] == ["File", "DFT"]
+
+
+def test_default_python_spec_matches_the_intra_repo_default():
+    import update_intra_repo_metadata
+
+    assert register_remote_plugin.DEFAULT_PYTHON_SPEC == ">=3.10"
+    assert register_remote_plugin.DEFAULT_PYTHON_SPEC == update_intra_repo_metadata.DEFAULT_PYTHON_SPEC

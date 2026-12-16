@@ -225,3 +225,33 @@ def test_sync_keeps_dependencies_the_code_does_not_declare(tmp_path):
 
     data = json.loads(registry.read_text(encoding="utf-8"))
     assert data[0]["dependencies"] == ["numpy"]
+
+
+def test_default_python_spec_has_no_upper_bound():
+    assert sync.DEFAULT_PYTHON_SPEC == ">=3.10"
+    assert "<" not in sync.DEFAULT_PYTHON_SPEC
+
+
+def test_sync_fills_missing_python_spec_with_the_default(tmp_path):
+    entry = _entry()
+    del entry["supported_python_version"]
+    registry = _write_registry(tmp_path, entry)
+    _write_plugin(tmp_path, 'PLUGIN_VERSION = "2026.01.01"\n')
+
+    sync.update_single_json(registry)
+
+    data = json.loads(registry.read_text(encoding="utf-8"))
+    assert data[0]["supported_python_version"] == ">=3.10"
+
+
+def test_sync_keeps_a_declared_upper_bound(tmp_path):
+    registry = _write_registry(tmp_path, _entry())
+    _write_plugin(
+        tmp_path,
+        'PLUGIN_VERSION = "2026.01.01"\nPLUGIN_SUPPORTED_PYTHON_VERSION = ">=3.10, <3.15"\n',
+    )
+
+    sync.update_single_json(registry)
+
+    data = json.loads(registry.read_text(encoding="utf-8"))
+    assert data[0]["supported_python_version"] == ">=3.10, <3.15"
