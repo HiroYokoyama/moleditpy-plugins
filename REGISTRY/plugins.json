@@ -3905,5 +3905,36 @@
       "WSL"
     ],
     "license": "LGPL-3.0-or-later"
+  },
+  {
+    "id": "orbmol_calculator",
+    "visible": true,
+    "supported_moleditpy_version": ">=5.0.0, <6.0.0",
+    "name": "OrbMol Calculator",
+    "version": "0.0.1",
+    "author": "HiroYokoyama",
+    "authorUrl": "https://github.com/HiroYokoyama",
+    "projectUrl": "https://github.com/HiroYokoyama/moleditpy_orbmol_calculator",
+    "description": "Machine-learning potential calculations with OrbMol (trained on OMol25, wB97M-V): single-point energy and forces, geometry optimization and harmonic frequencies for molecules of elements H to Bi, with any charge and multiplicity. Runs on CPU or CUDA. Install: pip install orb-models (needs Python 3.12).",
+    "tags": [
+      "Analysis",
+      "Optimization"
+    ],
+    "dependencies": [
+      "orb-models",
+      "ase"
+    ],
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_orbmol_calculator/releases/download/v0.0.1/orbmol_calculator_0.0.1.zip",
+    "lastUpdated": "2026-12-16",
+    "sha256": "7fba667152ffee642bfe99353578d2fcbb1cf0dcdc686d8cb4449b997b0b1bf5",
+    "firstAppeared": "2026-12-16",
+    "supported_python_version": ">=3.12, <3.13",
+    "supported_os": [
+      "Windows",
+      "macOS",
+      "Linux",
+      "WSL"
+    ],
+    "license": "LGPL-3.0-or-later"
   }
 ]
