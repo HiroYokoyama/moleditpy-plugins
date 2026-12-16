@@ -2211,7 +2211,8 @@ class TestPythonVersionCheck:
         assert PI.is_app_version_compatible("3.12.4", spec) is True
         assert PI.is_app_version_compatible("3.14.2", spec) is True
         assert PI.is_app_version_compatible("3.8.19", spec) is False
-        assert PI.is_app_version_compatible("3.15.0", spec) is False
+        assert PI.is_app_version_compatible("3.15.0", spec) is True
+        assert PI.is_app_version_compatible("3.16.0", spec) is True
 
     def test_running_interpreter_compatible_with_default(self):
         assert (
