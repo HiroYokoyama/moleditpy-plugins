@@ -132,7 +132,7 @@ The installer reads these constants from each plugin file (via the registry or A
 | `PLUGIN_AUTHOR` | Author name |
 | `PLUGIN_DESCRIPTION` | One-line description |
 | `PLUGIN_SUPPORTED_MOLEDITPY_VERSION` | PEP-440 specifier checked against the running app |
-| `PLUGIN_SUPPORTED_PYTHON_VERSION` | Optional PEP-440-style specifier checked against the running Python (registry field `supported_python_version`; visible plugins default to `>=3.10, <3.15`) |
+| `PLUGIN_SUPPORTED_PYTHON_VERSION` | Optional PEP-440-style specifier checked against the running Python (registry field `supported_python_version`; visible plugins default to `>=3.10`) |
 | `PLUGIN_SUPPORTED_OS` | Optional list of `Windows` / `macOS` / `Linux` / `WSL` (registry field `supported_os`). Declare it only for a plugin that actually needs an OS-restricted backend; omitting it means every OS. |
 | `PLUGIN_TAGS` | List of category strings |
 | `PLUGIN_DEPENDENCIES` | List of PEP-508 requirement strings the plugin requires |
