@@ -3880,7 +3880,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "AIMNet2 Calculator",
-    "version": "0.0.1",
+    "version": "0.1.0",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_aimnet2_calculator",
@@ -3893,9 +3893,9 @@
       "aimnet",
       "ase"
     ],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_aimnet2_calculator/releases/download/v0.0.1/aimnet2_calculator_0.0.1.zip",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_aimnet2_calculator/releases/download/v0.1.0/aimnet2_calculator_0.1.0.zip",
     "lastUpdated": "2026-12-16",
-    "sha256": "b3d81fd4696b9abcaa5dab09f80c3a4390b111b513e321f3f93814d80bd7bf99",
+    "sha256": "c48d090680085ad0067a2a4d03cf157149f80ada3330af13bd04db1ed9ed965b",
     "firstAppeared": "2026-12-16",
     "supported_python_version": ">=3.11, <3.15",
     "supported_os": [
