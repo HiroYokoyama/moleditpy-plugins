@@ -16,7 +16,7 @@
     "lastUpdated": "2026-10-19",
     "sha256": "d76d1602e8afd3874578e57d23a89bdb1bc51d756c8bb117b4cd18d8a4692119",
     "firstAppeared": "2026-07-13",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -73,7 +73,7 @@
     "lastUpdated": "2026-10-19",
     "sha256": "e675b83effa67ccc7a27f158c28ff03b4a9905f4b004c2bc9a70828e35fbcdd9",
     "firstAppeared": "2025-12-15",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -102,7 +102,7 @@
     "lastUpdated": "2026-10-31",
     "sha256": "b4c529074ac25262ebd814081a1da8c8f71b9fd9081a337a754a6ef62f45e509",
     "firstAppeared": "2025-12-15",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -149,7 +149,7 @@
     "lastUpdated": "2026-10-19",
     "sha256": "b44bf5d06fa0bb97a5dd8eeebc54c7b8fb5ad42db0bb180d92c985889c4e566c",
     "firstAppeared": "2025-12-15",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -177,7 +177,7 @@
     "lastUpdated": "2026-10-19",
     "sha256": "36b4d78347ae1ca71f2cb17974b97d12364b908cc5d7de65a9a3220f7cd40ee0",
     "firstAppeared": "2025-12-15",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -207,7 +207,7 @@
     "lastUpdated": "2026-10-31",
     "sha256": "88de5f0f55dcbdebf54648749601ac647408ee81607583481104f3a5c742a357",
     "firstAppeared": "2025-12-15",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -311,7 +311,7 @@
     "lastUpdated": "2026-10-29",
     "sha256": "c065a1618a2c34132e4199e070175cf1951b8088d9a512d63eb6ef1aa1535b85",
     "firstAppeared": "2025-12-15",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -340,7 +340,7 @@
     "lastUpdated": "2026-10-19",
     "sha256": "6e0aa7ce4bca51309ad69325b8832f320779d767ebabed9506f525b6dc3be2fc",
     "firstAppeared": "2025-12-16",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -371,7 +371,7 @@
     "lastUpdated": "2026-10-19",
     "sha256": "479983b7945e2111da5619f86bed1d2725472a14ad69cc1422476bdb4d82ce6c",
     "firstAppeared": "2025-12-16",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -402,7 +402,7 @@
     "lastUpdated": "2026-10-19",
     "sha256": "6345660232bf4d54c0bb1d81f609398fa3c154414f4d033c3e741253239334b2",
     "firstAppeared": "2026-07-12",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -430,7 +430,7 @@
     "lastUpdated": "2026-10-30",
     "sha256": "28fc961cc28b26ed0900476f6741cec94f8c6fe54ab1af2f36c6921f17a77bb2",
     "firstAppeared": "2025-12-16",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -483,7 +483,7 @@
     "lastUpdated": "2026-10-19",
     "sha256": "7f746d709fed14f25ba64d00785da29ab549ce09791009a3f454264e3f4aee5d",
     "firstAppeared": "2025-12-17",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -515,7 +515,7 @@
     "lastUpdated": "2026-10-31",
     "sha256": "14ecee49595a98b4f3e4e0cc52a3909899d971293c67abb425847a13db89e499",
     "firstAppeared": "2025-12-17",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -599,7 +599,7 @@
     "lastUpdated": "2026-12-13",
     "sha256": "0b190187489cf8f2cc4da6c9d303028ef52af7da78bf4c3dabc19d0cc59731c5",
     "firstAppeared": "2025-12-18",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -722,7 +722,7 @@
     "lastUpdated": "2026-10-19",
     "sha256": "ca44ea00a7647ec6c1e6c2e1be34eafa12b3c12c1c0383d85556890911c9fa52",
     "firstAppeared": "2025-12-20",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -826,7 +826,7 @@
     "lastUpdated": "2026-10-22",
     "sha256": "e5af02b002f3cee86d54c98715cda142aa3512a3054f959b4c9fd7843a1b4f89",
     "firstAppeared": "2025-12-28",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -855,7 +855,7 @@
     "lastUpdated": "2026-10-19",
     "sha256": "35fb6023a0c9733a36eec3a443493a2cf82e66410bd4b344de55e0951d423527",
     "firstAppeared": "2025-12-28",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -887,7 +887,7 @@
     "lastUpdated": "2026-10-22",
     "sha256": "f203ad7c9a8de2299b1fe0f52c987399be68a11a127a9f5f9908bd0e7e1ebc9b",
     "firstAppeared": "2025-12-30",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -919,7 +919,7 @@
     "lastUpdated": "2026-10-22",
     "sha256": "dfa14a5a9663cd69ce0917c83c4f400ae4aee7b0c6663b5c41b193595db2e385",
     "firstAppeared": "2025-12-30",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -949,7 +949,7 @@
     "lastUpdated": "2026-10-29",
     "sha256": "db8377d85de2ce3065f6b97ec6fbd4c9441c6ad03ed92c6a6b93a4f267cf5bf2",
     "firstAppeared": "2025-12-31",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -980,7 +980,7 @@
     "lastUpdated": "2026-12-05",
     "sha256": "458b9df4df1befc8a9015bc7bc888e393c337386da506d5ad5f8127d0a093271",
     "firstAppeared": "2025-12-31",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -1010,7 +1010,7 @@
     "lastUpdated": "2026-11-14",
     "sha256": "77aab5468d79ac47b4b1de11d73ae5f435ee96c5eca8cb6cb20455daf969b70e",
     "firstAppeared": "2026-01-03",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -1072,7 +1072,7 @@
     "lastUpdated": "2026-11-14",
     "sha256": "016302d6f194f61c6118271e1086141c0542746431779c42c8cfe1edf89fc1ea",
     "firstAppeared": "2026-01-03",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -1102,7 +1102,7 @@
     "lastUpdated": "2026-11-14",
     "sha256": "6eed850b891a40e3ff73fbb0d0e2a8b8404ffda92e8c33b0e12fbebe634bcad6",
     "firstAppeared": "2026-01-03",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -1132,7 +1132,7 @@
     "lastUpdated": "2026-11-13",
     "sha256": "750f063d234477fac2b4b29f2249f0054812dc4ebd53bf8bc5a62a4d0e903fa4",
     "firstAppeared": "2026-01-03",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -1162,7 +1162,7 @@
     "lastUpdated": "2026-11-14",
     "sha256": "ae9fde7fdb032e5a2393cc3693225d7ace3a440f854636f191abbc189131de96",
     "firstAppeared": "2026-01-03",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -1192,7 +1192,7 @@
     "lastUpdated": "2026-12-10",
     "sha256": "c740e54aa06ea56ee0d1871a809649660f29d4541a991744ac4a2680d52038c0",
     "firstAppeared": "2026-01-03",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -1304,7 +1304,7 @@
     "lastUpdated": "2026-10-19",
     "sha256": "82a8ce0ff93d37e7765954db26c0c33c36fc9d1395ddc6ce7a009fe871b5313e",
     "firstAppeared": "2026-01-15",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows"
     ],
@@ -1330,7 +1330,7 @@
     "lastUpdated": "2026-10-24",
     "sha256": "3ed56021842187d9f637eeb8658dff4722b38e585c76b35e3362cdf22de5dfed",
     "firstAppeared": "2026-01-21",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -1424,7 +1424,7 @@
     "lastUpdated": "2026-10-19",
     "sha256": "2a81adbe8b01ef9084372fb14d6841ab3d20c23f44c7afc7f5b1e70125a5fc9d",
     "firstAppeared": "2026-01-25",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -1453,7 +1453,7 @@
     "lastUpdated": "2026-10-27",
     "sha256": "480a000648f1a6fbcd091cef7a3d7eaa31404a164c8b09a152c53cde45b7cfc9",
     "firstAppeared": "2026-01-28",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -1523,7 +1523,7 @@
     "lastUpdated": "2026-11-07",
     "sha256": "443768c67d5fc2f03aee0747e128b869a393a1fb12368c0b99e1fa9501648fd3",
     "firstAppeared": "2026-01-29",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -1555,7 +1555,7 @@
     "lastUpdated": "2026-11-21",
     "sha256": "faceb149a391049caa9d3c982dd3e862e73ffea42ed569ad150f8d017a06e470",
     "firstAppeared": "2026-02-02",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -1585,7 +1585,7 @@
     "lastUpdated": "2026-10-19",
     "sha256": "72ad8336decc30f468eb7cf010d54c8e12c0f197f5299d67d603298024cfb5ea",
     "firstAppeared": "2026-02-03",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -1615,7 +1615,7 @@
     "lastUpdated": "2026-10-19",
     "sha256": "3ebeb2bce6c9a80c28fd0a98e39bc84e825785acf2b4de9e7012cd7cd7bc7490",
     "firstAppeared": "2026-02-05",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -1646,7 +1646,7 @@
     "lastUpdated": "2026-11-20",
     "sha256": "19821223a3f4bfa45945b3d2c9b9b4a6083c316a5e1926aeb3805cb20a9a2c9f",
     "firstAppeared": "2026-02-05",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -1677,7 +1677,7 @@
     "lastUpdated": "2026-11-20",
     "sha256": "0d8a0ec7a59d9279e6fdae8dc09a1b1addfd558a386e1a12e92236f81fe59d18",
     "firstAppeared": "2026-02-05",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -1709,7 +1709,7 @@
     "lastUpdated": "2026-12-16",
     "sha256": "2a47f9bc56ef2fec787ec5186b02c2eb05e52d19a914fee3943aed3308d970bc",
     "firstAppeared": "2026-02-08",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -1738,7 +1738,7 @@
     "lastUpdated": "2026-10-19",
     "sha256": "909c5b1c7f0d80d79f6eb9336f2ebb07046e35956575dffbbf7f669d3c00f597",
     "firstAppeared": "2026-02-12",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -1770,7 +1770,7 @@
     "lastUpdated": "2026-10-25",
     "sha256": "a4301786a7f31e812330ddb005c2fb7d3b2d88c9d07a3c87d4c461f0a406d678",
     "firstAppeared": "2026-02-17",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -1801,7 +1801,7 @@
     "lastUpdated": "2026-12-13",
     "sha256": "01f1c9f7039e520c35837c4afcc16984d9a849cee394e236cafe883ea1d05c7d",
     "firstAppeared": "2026-03-21",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -1832,7 +1832,7 @@
     "lastUpdated": "2026-10-19",
     "sha256": "af31f963fe4b4e5719f909602eab30281208d87dba140697277bebf456a8dd38",
     "firstAppeared": "2026-04-18",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -1892,7 +1892,7 @@
     "lastUpdated": "2026-12-13",
     "sha256": "e5ddbed45b5d5a3b07694982f7e7d83482445507c4db192a5aa846248ceeb522",
     "firstAppeared": "2026-05-21",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -1923,7 +1923,7 @@
     "lastUpdated": "2026-10-19",
     "sha256": "7fb96ba4b310617f09ee50172b0d5bc071b6731e73be74b12dc1619c1ba79be3",
     "firstAppeared": "2026-05-24",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -1953,7 +1953,7 @@
     "lastUpdated": "2026-10-19",
     "sha256": "ee0a562d356c6d0c72335d7c3eeaca8eecd49dc09844367234ef01373e016bbf",
     "firstAppeared": "2026-06-09",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -1982,7 +1982,7 @@
     "lastUpdated": "2026-10-19",
     "sha256": "e4224c36f69d68e12d7771e164b981f0791d303fc57ca70352f7cb09aef1264b",
     "firstAppeared": "2026-06-22",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -2040,7 +2040,7 @@
     "lastUpdated": "2026-10-30",
     "sha256": "1f32f144e082d233b5ed70a8804507161605304e11c9b2720d3f9fcad7afc54a",
     "firstAppeared": "2026-07-02",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -2070,7 +2070,7 @@
     "lastUpdated": "2026-12-04",
     "sha256": "612362dea43ae5216ab635c0f5c0337a8af54ea7c312d79baef8b51575eb3e96",
     "firstAppeared": "2026-07-03",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -2097,7 +2097,7 @@
     "lastUpdated": "2026-12-13",
     "sha256": "3effdd4a6dc1d9bfb919b5c497cb4cbba6b14d8104526737b387fe977c048ad4",
     "firstAppeared": "2026-07-03",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -2125,7 +2125,7 @@
     "lastUpdated": "2026-12-13",
     "sha256": "195969c6caf9301bf417a47687120f75a56d376c54982cb83c2ab49148a29106",
     "firstAppeared": "2026-07-11",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -2153,7 +2153,7 @@
     "lastUpdated": "2026-10-19",
     "sha256": "1eac925d7bd96a5d39f0c141e4c29fa69ac3755dc0a88c52d67d884c59131c4e",
     "firstAppeared": "2026-07-12",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -2184,7 +2184,7 @@
     "lastUpdated": "2026-12-10",
     "sha256": "2d3512611c7b76acf37a9b704f0c71543e2c4a815faf8cdfb0a038af9aebcf71",
     "firstAppeared": "2026-07-15",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -2215,7 +2215,7 @@
     "lastUpdated": "2026-10-19",
     "sha256": "aed822f23812b950e5639eeadac68b269897e0909e38a035f5ee5bb6a2679a91",
     "firstAppeared": "2026-07-16",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -2277,7 +2277,7 @@
     "lastUpdated": "2026-11-05",
     "sha256": "24a14bd69e6169bc6b4df52b789cf5f21be05ec13a14529ed10ba52c10f54424",
     "firstAppeared": "2026-07-31",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -2310,7 +2310,7 @@
     "lastUpdated": "2026-12-13",
     "sha256": "d724949beb4196592f22062ffd6c58993d2883ef5c57d54b0714bfe4e8c02c2c",
     "firstAppeared": "2026-08-01",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -2342,7 +2342,7 @@
     "lastUpdated": "2026-12-09",
     "sha256": "08e9878b1e7e0238a9a051a18785cd8efdc9a8df96da35ea580d6fbe3e9c129d",
     "firstAppeared": "2026-08-05",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -2374,7 +2374,7 @@
     "lastUpdated": "2026-12-13",
     "sha256": "51f5c70023bc9b9f5145aae70d17ac6987d0a45565314ab56822f520bba6fc98",
     "firstAppeared": "2026-08-05",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -2406,7 +2406,7 @@
     "lastUpdated": "2026-12-09",
     "sha256": "85a6c9916fecc32167f40641e042a1884d79d876d064f36b44eaced3371b7588",
     "firstAppeared": "2026-08-05",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -2437,7 +2437,7 @@
     "lastUpdated": "2026-12-13",
     "sha256": "8cae50e60e7dbb51d987f6d31b64959d03f44d487cf3e12ef9ff5ed0d9e5befb",
     "firstAppeared": "2026-08-06",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -2474,7 +2474,7 @@
       "Linux",
       "WSL"
     ],
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "license": "LGPL-3.0-or-later"
   },
   {
@@ -2616,7 +2616,7 @@
     "lastUpdated": "2026-11-28",
     "sha256": "b8f1421aa7b113e3b679f47a2d22e1d8a9e84579da9d22762dc051f255e3dd0d",
     "firstAppeared": "2026-09-27",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -2676,7 +2676,7 @@
     "lastUpdated": "2026-11-07",
     "sha256": "1bfa0ce7ce57303361ed5cee1d8d9ef0095772f65c2b1b154cd10c558b7ac458",
     "firstAppeared": "2026-10-06",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -2703,7 +2703,7 @@
     "lastUpdated": "2026-11-13",
     "sha256": "c44975624c3e9ebddeb9974a7d3dd8bdfae7ad245006c29a96d90d33fe83c316",
     "firstAppeared": "2026-10-10",
-    "supported_python_version": ">=3.9, <3.15",
+    "supported_python_version": ">=3.9",
     "supported_os": [
       "Windows",
       "macOS",
@@ -2915,7 +2915,7 @@
     "lastUpdated": "2026-11-13",
     "sha256": "0ef2514f11e2bdf1786f2c4a6d6191d3135dd5bb651deb417837d96325b526f8",
     "firstAppeared": "2026-11-03",
-    "supported_python_version": ">=3.10, <3.15",
+    "supported_python_version": ">=3.10",
     "supported_os": [
       "Windows",
       "macOS",
@@ -2975,7 +2975,7 @@
     "lastUpdated": "2026-12-13",
     "sha256": "1656cee9ff4d418fb8a96bf124fe54bde7b056fd1b43bbf92c96627a7e634e66",
     "firstAppeared": "2026-11-07",
-    "supported_python_version": ">=3.10, <3.15",
+    "supported_python_version": ">=3.10",
     "supported_os": [
       "Windows",
       "macOS",
@@ -3191,7 +3191,7 @@
     "lastUpdated": "2026-12-02",
     "sha256": "9ed764d8e8dcc4d1de674d00ae9a9f1fd828147daf4572bd77144454d8523665",
     "firstAppeared": "2026-11-20",
-    "supported_python_version": ">=3.10, <3.15",
+    "supported_python_version": ">=3.10",
     "supported_os": [
       "Windows",
       "macOS",
@@ -3221,7 +3221,7 @@
     "lastUpdated": "2026-12-13",
     "sha256": "1bdb7323db255d82b0f3fc2acaf96da0a9eb09be26b9274a76ce9ba27b30d070",
     "firstAppeared": "2026-11-20",
-    "supported_python_version": ">=3.10, <3.15",
+    "supported_python_version": ">=3.10",
     "supported_os": [
       "Windows",
       "macOS",
@@ -3250,7 +3250,7 @@
     "lastUpdated": "2026-12-13",
     "sha256": "f11d7136f9f227f827f291f2f8215dee9daa567a78e50f9fd599cd3ded959f20",
     "firstAppeared": "2026-11-25",
-    "supported_python_version": ">=3.10, <3.15",
+    "supported_python_version": ">=3.10",
     "supported_os": [
       "Windows",
       "macOS",
@@ -3281,7 +3281,7 @@
     "lastUpdated": "2026-12-13",
     "sha256": "9c5e0b10e8eebe13a5df24a229e6bc964d6ef14ac5d13fbbb1f794821383c2b6",
     "firstAppeared": "2026-11-26",
-    "supported_python_version": ">=3.10, <3.15",
+    "supported_python_version": ">=3.10",
     "supported_os": [
       "Windows",
       "macOS",
@@ -3309,7 +3309,7 @@
     "lastUpdated": "2026-12-13",
     "sha256": "b9bf79cb8479197c9a853b8f3142ddb5a0f82be2802c16a3b32a17a77254f835",
     "firstAppeared": "2026-11-26",
-    "supported_python_version": ">=3.10, <3.15",
+    "supported_python_version": ">=3.10",
     "supported_os": [
       "Windows",
       "macOS",
@@ -3337,7 +3337,7 @@
     "lastUpdated": "2026-12-13",
     "sha256": "527d960e19cd24263406f4fc6c2b5bb49f79720d3aa7eb10b2346cffe0dfe783",
     "firstAppeared": "2026-11-26",
-    "supported_python_version": ">=3.10, <3.15",
+    "supported_python_version": ">=3.10",
     "supported_os": [
       "Windows",
       "macOS",
@@ -3365,7 +3365,7 @@
     "lastUpdated": "2026-12-13",
     "sha256": "de60b74acb1fe63e7ba4dfb64aef19827dae366cc4dc59c48310966d218a55b5",
     "firstAppeared": "2026-11-26",
-    "supported_python_version": ">=3.10, <3.15",
+    "supported_python_version": ">=3.10",
     "supported_os": [
       "Windows",
       "macOS",
@@ -3397,7 +3397,7 @@
     "lastUpdated": "2026-12-13",
     "sha256": "324de6feaeb7eafdffa342308b1d7e2f6c9aa80c9adb8a0294175a582dc99ba1",
     "firstAppeared": "2026-11-26",
-    "supported_python_version": ">=3.10, <3.15",
+    "supported_python_version": ">=3.10",
     "supported_os": [
       "Windows",
       "macOS",
@@ -3430,7 +3430,7 @@
     "lastUpdated": "2026-12-13",
     "sha256": "4fb635cd5a4ee65fad889b871b292e495073196420a364cbb33c44df72eab0fc",
     "firstAppeared": "2026-11-26",
-    "supported_python_version": ">=3.10, <3.15",
+    "supported_python_version": ">=3.10",
     "supported_os": [
       "Windows",
       "macOS",
@@ -3589,7 +3589,7 @@
     "lastUpdated": "2026-11-28",
     "sha256": "05f9c5d394a4d720d09326480b2d21ed013022275a319486253ca52b146e79e7",
     "firstAppeared": "2026-11-28",
-    "supported_python_version": ">=3.10, <3.15",
+    "supported_python_version": ">=3.10",
     "supported_os": [
       "Windows",
       "macOS",
@@ -3770,7 +3770,7 @@
     "lastUpdated": "2026-12-13",
     "sha256": "9c505dbf34a71e5160bdddd86a4e2fdab960cf53eeb6148886a39c67a09d9bd3",
     "firstAppeared": "2026-11-30",
-    "supported_python_version": ">=3.10, <3.15",
+    "supported_python_version": ">=3.10",
     "supported_os": [
       "Windows",
       "macOS",
@@ -3799,7 +3799,7 @@
     "lastUpdated": "2026-12-13",
     "sha256": "187043d6d2ba9ff2564d42911252182c3775a1831803731c39daae0c1124928d",
     "firstAppeared": "2026-12-09",
-    "supported_python_version": ">=3.10, <3.15",
+    "supported_python_version": ">=3.10",
     "supported_os": [
       "Windows",
       "macOS",
