@@ -2324,11 +2324,11 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "VASP Input Generator",
-    "version": "0.13.0",
+    "version": "0.14.0",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_vasp_input_generator",
-    "description": "Generate VASP POSCAR/INCAR/KPOINTS inputs from the current molecule (in a vacuum box) or from a CIF crystal structure, with supercells and recommended PAW potential hints.",
+    "description": "Generate VASP POSCAR/INCAR/KPOINTS inputs from the current molecule (in a vacuum box) or from a CIF crystal structure: relaxations, band paths, DOS, MD (NVT/NVE/NPT), phonons, optics, dimer/IRC/NEB, spin-orbit, DFT+U and hybrids, POTCAR assembly from your own library, and relax-SCF-bands-DOS workflows as one run script.",
     "tags": [
       "DFT",
       "Generator"
@@ -2338,9 +2338,9 @@
       "pyvista",
       "rdkit"
     ],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_vasp_input_generator/releases/download/v0.13.0/vasp_input_generator_0.13.0.zip",
-    "lastUpdated": "2026-12-09",
-    "sha256": "08e9878b1e7e0238a9a051a18785cd8efdc9a8df96da35ea580d6fbe3e9c129d",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_vasp_input_generator/releases/download/v0.14.0/vasp_input_generator_0.14.0.zip",
+    "lastUpdated": "2026-12-17",
+    "sha256": "92df83643ee74e4eae9975f897869413a6e1b99ebe4e6988ef28eaedc4901d2c",
     "firstAppeared": "2026-08-05",
     "supported_python_version": ">=3.9",
     "supported_os": [
