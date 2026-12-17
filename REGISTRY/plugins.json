@@ -3945,7 +3945,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "VASP Result Analyzer",
-    "version": "0.2.1",
+    "version": "0.2.2",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_vasp_result_analyzer",
@@ -3961,9 +3961,9 @@
       "matplotlib",
       "Pillow"
     ],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_vasp_result_analyzer/releases/download/v0.2.1/vasp_result_analyzer_0.2.1.zip",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_vasp_result_analyzer/releases/download/v0.2.2/vasp_result_analyzer_0.2.2.zip",
     "lastUpdated": "2026-12-17",
-    "sha256": "dca315cfe900481ab555b3111bfa7b3ede4275651ed7acef900a5920dadd8660",
+    "sha256": "bcf9bc2479a9ae2ff4fe5a4fab299a620f86362d5d181bdbb47a56e4e655a888",
     "firstAppeared": "2026-12-17",
     "supported_python_version": ">=3.9",
     "supported_os": [
