@@ -3945,11 +3945,11 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "VASP Result Analyzer",
-    "version": "0.2.3",
+    "version": "0.3.0",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_vasp_result_analyzer",
-    "description": "[Under dev.] Analyzer for VASP results (vasprun.xml): structure and cell, optimization and MD steps, forces, stress, cell changes, SCF trace, bands, DOS, energy terms.",
+    "description": "Analyzer for VASP results (vasprun.xml): structure and cell, optimization and MD steps, forces, stress, cell changes, SCF trace, bands, DOS, energy terms, and post-processing (PDOS, fat bands, phonon modes, dielectric function).",
     "tags": [
       "Analysis",
       "DFT",
@@ -3961,9 +3961,9 @@
       "matplotlib",
       "Pillow"
     ],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_vasp_result_analyzer/releases/download/v0.2.3/vasp_result_analyzer_0.2.3.zip",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_vasp_result_analyzer/releases/download/v0.3.0/vasp_result_analyzer_0.3.0.zip",
     "lastUpdated": "2026-12-17",
-    "sha256": "cb0f40237e740e13db1807b53c339adb1e7688f814ec128eb0e47c938ac28b29",
+    "sha256": "bee9bc4cdff7563fcc4891fbb3ff526a4d901eadabe654a094227a8e8eead220",
     "firstAppeared": "2026-12-17",
     "supported_python_version": ">=3.9",
     "supported_os": [
