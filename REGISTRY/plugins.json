@@ -3939,5 +3939,39 @@
       "WSL"
     ],
     "license": "LGPL-3.0-or-later"
+  },
+  {
+    "id": "vasp_result_analyzer",
+    "visible": true,
+    "supported_moleditpy_version": ">=5.0.0, <6.0.0",
+    "name": "VASP Result Analyzer",
+    "version": "0.0.1",
+    "author": "HiroYokoyama",
+    "authorUrl": "https://github.com/HiroYokoyama",
+    "projectUrl": "https://github.com/HiroYokoyama/moleditpy_vasp_result_analyzer",
+    "description": "[Under dev.] Analyzer for VASP results (vasprun.xml): structure and cell, optimization and MD steps, forces, stress, cell changes, SCF trace, bands, DOS, energy terms.",
+    "tags": [
+      "Analysis",
+      "DFT",
+      "File"
+    ],
+    "dependencies": [
+      "rdkit",
+      "PySide6-Essentials",
+      "matplotlib",
+      "Pillow"
+    ],
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_vasp_result_analyzer/releases/download/v0.0.1/vasp_result_analyzer_0.0.1.zip",
+    "lastUpdated": "2026-12-17",
+    "sha256": "4330ac3ec87bd54a6faa4a4ef47d8fc55c38cbbdc612a4ef5c48d56f4c7247c0",
+    "firstAppeared": "2026-12-17",
+    "supported_python_version": ">=3.9",
+    "supported_os": [
+      "Windows",
+      "macOS",
+      "Linux",
+      "WSL"
+    ],
+    "license": "LGPL-3.0-or-later"
   }
 ]
