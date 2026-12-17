@@ -2420,7 +2420,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "Slab Builder",
-    "version": "0.10.3",
+    "version": "0.10.4",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_slab_builder",
@@ -2433,9 +2433,9 @@
       "pyvista",
       "rdkit"
     ],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_slab_builder/releases/download/v0.10.3/slab_builder_0.10.3.zip",
-    "lastUpdated": "2026-12-13",
-    "sha256": "8cae50e60e7dbb51d987f6d31b64959d03f44d487cf3e12ef9ff5ed0d9e5befb",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_slab_builder/releases/download/v0.10.4/slab_builder_0.10.4.zip",
+    "lastUpdated": "2026-12-17",
+    "sha256": "abdf1d500862d4a3d0701618b9a8139e0900e828dc6bb62c94b3ef92beeea6b5",
     "firstAppeared": "2026-08-06",
     "supported_python_version": ">=3.9",
     "supported_os": [
