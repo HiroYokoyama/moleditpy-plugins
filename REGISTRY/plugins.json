@@ -3726,11 +3726,11 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "Tblite Calculator",
-    "version": "0.4.1",
+    "version": "0.5.0",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_tblite_calculator",
-    "description": "GFN-xTB calculations via the tblite package: GFN2-xTB, GFN1-xTB and IPEA1-xTB energies, forces, Mulliken charges, dipole, orbital energies and Wiberg bond orders, molecular orbital plots (isosurfaces and cube files), with ALPB / GBSA solvation and vertical IP / EA, results saved as a text report, orbital CSV and Molden file, plus geometry optimisation and vibrational frequencies (IR spectrum, mode animation) when ASE is installed. On Windows, install tblite from conda-forge (mamba install -c conda-forge tblite-python) -- PyPI ships no Windows wheels.",
+    "description": "GFN-xTB calculations via the tblite package: GFN2-xTB, GFN1-xTB and IPEA1-xTB energies, forces, Mulliken charges, dipole, orbital energies and Wiberg bond orders, molecular orbital plots (isosurfaces and cube files), with ALPB / GBSA solvation and vertical IP / EA, results saved as a text report, orbital CSV, Molden file and a .pmetbl file that reopens the run, plots as PNG/SVG/CSV, mode GIFs, plus geometry optimisation and vibrational frequencies (IR spectrum, mode animation) when ASE is installed. On Windows, install tblite from conda-forge (mamba install -c conda-forge tblite-python) -- PyPI ships no Windows wheels.",
     "tags": [
       "Analysis"
     ],
@@ -3740,9 +3740,9 @@
     "optional_dependencies": [
       "ase"
     ],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_tblite_calculator/releases/download/v0.4.1/tblite_calculator_0.4.1.zip",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_tblite_calculator/releases/download/v0.5.0/tblite_calculator_0.5.0.zip",
     "lastUpdated": "2026-12-18",
-    "sha256": "39b788ec56f1e4e8a3379cf682201c57064ad6096daef54bcf76e00ebac947e2",
+    "sha256": "8e84375126fe39b7b66866967d0a588897b6c90a229cd663c35410d0d92aab9d",
     "firstAppeared": "2026-11-29",
     "supported_python_version": ">=3.9, <3.15",
     "supported_os": [
