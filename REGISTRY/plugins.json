@@ -2603,7 +2603,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "ReShiki Importer",
-    "version": "0.5.0",
+    "version": "0.5.1",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_reshiki_importer",
@@ -2612,9 +2612,9 @@
       "File"
     ],
     "dependencies": [],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_reshiki_importer/releases/download/v0.5.0/reshiki_importer.py",
-    "lastUpdated": "2026-11-28",
-    "sha256": "b8f1421aa7b113e3b679f47a2d22e1d8a9e84579da9d22762dc051f255e3dd0d",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_reshiki_importer/releases/download/v0.5.1/reshiki_importer.py",
+    "lastUpdated": "2026-12-19",
+    "sha256": "0f700b9b6e5fa8d928fb66603e3ecd793d03c35a3203a1157c6c913536df0f6c",
     "firstAppeared": "2026-09-27",
     "supported_python_version": ">=3.9",
     "supported_os": [
