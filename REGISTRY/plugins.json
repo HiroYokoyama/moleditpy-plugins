@@ -2084,7 +2084,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "MCP Server",
-    "version": "3.0.1",
+    "version": "3.0.2",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "description": "Expose MoleditPy via Model Context Protocol (MCP) for AI assistant integration (Claude Desktop, etc.).",
@@ -2092,10 +2092,10 @@
       "AI"
     ],
     "dependencies": [],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy-mcp_server/releases/download/v3.0.1/mcp_server_3.0.1.zip",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy-mcp_server/releases/download/v3.0.2/mcp_server_3.0.2.zip",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy-mcp_server",
-    "lastUpdated": "2026-12-13",
-    "sha256": "3effdd4a6dc1d9bfb919b5c497cb4cbba6b14d8104526737b387fe977c048ad4",
+    "lastUpdated": "2026-12-19",
+    "sha256": "ce9523967c066b45e837a373bf443610b9df66114b61ffce1692080d7461c6ca",
     "firstAppeared": "2026-07-03",
     "supported_python_version": ">=3.9",
     "supported_os": [
