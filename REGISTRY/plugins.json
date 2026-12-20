@@ -2989,7 +2989,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "Gaussian Result Analyzer",
-    "version": "2.0.4",
+    "version": "2.1.0",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_gaussian_result_analyzer",
@@ -3008,9 +3008,9 @@
     "optional_dependencies": [
       "nmrsim"
     ],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_gaussian_result_analyzer/releases/download/v2.0.4/gaussian_result_analyzer_2.0.4.zip",
-    "lastUpdated": "2026-12-16",
-    "sha256": "22b6e354ce4d523405caf61cfd95bc6607206d5c00925300ee55619fa51469fd",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_gaussian_result_analyzer/releases/download/v2.1.0/gaussian_result_analyzer_2.1.0.zip",
+    "lastUpdated": "2026-12-20",
+    "sha256": "556b950e551119d0a5b73790da85781a45c3f3eb3ae4896aea4dbff937990ce6",
     "firstAppeared": "2026-11-08",
     "supported_python_version": ">=3.9",
     "supported_os": [
