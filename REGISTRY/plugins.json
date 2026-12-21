@@ -2929,7 +2929,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "Job Server",
-    "version": "1.13.0",
+    "version": "1.13.1",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_job_server",
@@ -2944,9 +2944,9 @@
       "psutil",
       "packaging"
     ],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_job_server/releases/download/v1.13.0/job_server_1.13.0.zip",
-    "lastUpdated": "2026-12-19",
-    "sha256": "1df8ad5217a96416609f118d61dc1c7a8c2412cd4db18a57ac2cb5e94904647c",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_job_server/releases/download/v1.13.1/job_server_1.13.1.zip",
+    "lastUpdated": "2026-12-21",
+    "sha256": "5cf493833cc753dbd17a622106386e2d286f8f9c5048aaa61ff3c15d19a26494",
     "firstAppeared": "2026-11-03",
     "supported_python_version": ">=3.11",
     "supported_os": [
