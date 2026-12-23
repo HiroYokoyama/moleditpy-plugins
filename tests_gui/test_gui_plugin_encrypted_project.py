@@ -1,7 +1,8 @@
 """
 Headless GUI tests for the Encrypted Project plugin.
 
-Covers: PmeencPlugin (patch/unpatch with real QActions).
+Covers: PmeencPlugin. Saving through the host's own code and menu is in
+test_gui_encrypted_project_host_saving.py.
 """
 
 from __future__ import annotations
@@ -79,78 +80,6 @@ class TestPmeencPlugin:
         assert plugin.mw._plugin_color_overrides == {}
         ctx.draw_molecule_3d.assert_called_once()
 
-    @pytest.fixture
-    def patched_widget(self, qapp):
-        from PySide6.QtGui import QAction
-        from PySide6.QtWidgets import QWidget
-
-        w = QWidget()
-        action = QAction("Save Project", w)
-        w.addAction(action)
-        calls = []
-        w.save_project = lambda: calls.append("orig")
-        plugin, _ = _enc_plugin(mw=w)
-        yield plugin, w, action, calls
-        w.destroy()
-
-    def test_patch_method_replaces_and_reconnects(self, patched_widget):
-        plugin, w, action, calls = patched_widget
-        plugin._patch_method(
-            "save_project",
-            lambda mw, *a, **k: calls.append("patched"),
-            ["Save Project"],
-        )
-        assert getattr(w.save_project, "_is_pmeenc_patch", False)
-        action.trigger()
-        assert calls == ["patched"]
-
-    def test_patch_method_is_idempotent(self, patched_widget):
-        plugin, w, action, calls = patched_widget
-        patch_fn = lambda mw, *a, **k: calls.append("patched")
-        plugin._patch_method("save_project", patch_fn, ["Save Project"])
-        first = w.save_project
-        plugin._patch_method("save_project", patch_fn, ["Save Project"])
-        assert w.save_project is first
-
-    def test_unpatch_method_restores_original(self, patched_widget):
-        plugin, w, action, calls = patched_widget
-        original = w.save_project
-        plugin._patch_method(
-            "save_project",
-            lambda mw, *a, **k: calls.append("patched"),
-            ["Save Project"],
-        )
-        plugin._unpatch_method("save_project", ["Save Project"])
-        assert w.save_project is original
-        action.trigger()
-        assert calls == ["orig"]
-
-    def test_patched_clear_all_forwards_to_original(self, qapp):
-        plugin, _ = _enc_plugin()
-        called = []
-        plugin._original_clear_all = lambda *a, **k: called.append(a)
-        plugin._patched_clear_all(plugin.mw, True)
-        assert called == [(True,)]
-
-    def test_patched_clear_all_typeerror_falls_back_to_bare_call(self, qapp):
-        plugin, _ = _enc_plugin()
-        calls = []
-
-        def original():
-            calls.append("bare")
-
-        plugin._original_clear_all = original
-        plugin._patched_clear_all(plugin.mw, True)
-        assert calls == ["bare"]
-
-    def test_apply_patches_calls_patch_method_twice(self, qapp):
-        plugin, _ = _enc_plugin()
-        plugin._patch_method = MagicMock()
-        plugin._apply_patches()
-        assert plugin._patch_method.call_count == 2
-        names = [c.args[0] for c in plugin._patch_method.call_args_list]
-        assert names == ["save_project", "clear_all"]
-
     def test_initialize_disabled_without_cryptography(self, qapp, monkeypatch, capsys):
         monkeypatch.setattr(_enc, "CRYPTOGRAPHY_AVAILABLE", False)
         plugin, ctx = _enc_plugin()
@@ -175,29 +104,6 @@ class TestPmeencPlugin:
             crit.assert_called_once()
             assert "boom" in crit.call_args.args[-1]
 
-    def test_patch_method_disconnect_failure_is_swallowed(self, patched_widget):
-        """Disconnecting an action with no existing connection raises TypeError,
-        which _patch_method should silently swallow before connecting the patch."""
-        plugin, w, action, calls = patched_widget
-        # Disconnect the auto-connected slot set up by addAction/creation so the
-        # subsequent explicit disconnect() inside _patch_method has nothing to
-        # remove and raises.
-        plugin._patch_method(
-            "save_project",
-            lambda mw, *a, **k: calls.append("patched"),
-            ["Save Project"],
-        )
-        # A second, independent action targeting the *original* (now-replaced)
-        # method forces the disconnect() call inside _patch_method to fail.
-        plugin._unpatch_method("save_project", ["Save Project"])
-        plugin._patch_method(
-            "save_project",
-            lambda mw, *a, **k: calls.append("patched2"),
-            ["Save Project"],
-        )
-        action.trigger()
-        assert calls == ["patched2"]
-
 
 class TestPmeencExportImportFlow:
     """Real-Qt tests for on_export/export_encrypted/on_import driving the
@@ -210,6 +116,7 @@ class TestPmeencExportImportFlow:
         mw.state_manager = MagicMock()
         mw.init_manager = MagicMock()
         mw.ui_manager = MagicMock()
+        mw.edit_actions_manager = MagicMock()
         plugin, ctx = _enc_plugin(mw)
         plugin.mw.state_manager.data.atoms = [1]
         plugin.mw.state_manager.create_json_data.return_value = {"atoms": [1]}
@@ -368,12 +275,10 @@ class TestEncryptedSafety:
         plugin.derive_key.assert_not_called()
         plugin.mw.state_manager.load_from_json_data.assert_not_called()
 
-    def test_internal_typeerror_is_not_retried(self, qapp):
-        plugin, _ = _enc_plugin()
+    def test_internal_typeerror_is_not_retried(self):
         original = MagicMock(side_effect=TypeError('internal bug'))
-        plugin._original_clear_all = original
         with pytest.raises(TypeError, match='internal bug'):
-            plugin._patched_clear_all(plugin.mw, True)
+            _enc._call_original(original, (True,), {})
         original.assert_called_once_with(True)
 
     def test_real_encryption_roundtrip(self, qapp, tmp_path, monkeypatch):
