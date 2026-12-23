@@ -159,6 +159,44 @@ class TestPovRayExportFlow:
         self.info.assert_called_once()
         ctx.show_status_message.assert_called()
 
+    @pytest.mark.parametrize("replace", [True, False])
+    def test_asks_before_replacing_when_the_extension_was_added(
+        self, tmp_path, monkeypatch, replace
+    ):
+        from PySide6.QtWidgets import QMessageBox
+
+        button = QMessageBox.StandardButton
+        question = MagicMock(return_value=button.Yes if replace else button.No)
+        monkeypatch.setattr(QMessageBox, "question", question)
+        old = tmp_path / "scene.pov"
+        old.write_text("edited by hand", encoding="utf-8")
+        ctx = self._ctx(_mol())
+        self._save_ret = (str(tmp_path / "scene"), "")
+        _povray.export_to_povray(ctx)
+        question.assert_called_once()
+        assert (old.read_text(encoding="utf-8") != "edited by hand") is replace
+
+    def test_suggested_name_has_the_extension(self, monkeypatch):
+        from PySide6.QtWidgets import QFileDialog
+
+        dialog = MagicMock(return_value=("", ""))
+        monkeypatch.setattr(QFileDialog, "getSaveFileName", dialog)
+        _povray.export_to_povray(self._ctx(_mol()))
+        assert dialog.call_args.args[2].endswith(".pov")
+
+    @pytest.mark.parametrize("style, told", [
+        ("ball_and_stick", False), ("Stick (Advanced Rendering)", False),
+        ("Blender Preview", True),
+    ])
+    def test_an_unknown_style_is_reported(self, tmp_path, style, told):
+        ctx = self._ctx(_mol())
+        ctx.get_main_window.return_value.view_3d_manager.current_3d_style = style
+        self._save_ret = (str(tmp_path / "a b.pov"), "")
+        _povray.export_to_povray(ctx)
+        text = self.info.call_args.args[2]
+        assert ("cannot be exported" in text) is told
+        assert '"a b.pov"' in text
+
     def test_generation_error_shows_critical(self, tmp_path):
         ctx = self._ctx(_mol())
         self._save_ret = (str(tmp_path / "x.pov"), "")
@@ -275,3 +313,77 @@ class TestPovRayExportDativeBonds:
         assert scene.count("cylinder {") == 2
         assert "// Bond 0 start" in scene
         assert "// Bond 0 end" in scene
+
+
+def _benzene():
+    """Benzene ring without hydrogens, 1.4 A bonds, in the xy plane."""
+    import math
+
+    pytest.importorskip("numpy")
+    Chem = pytest.importorskip("rdkit.Chem")
+    from rdkit.Geometry import Point3D
+
+    mol = Chem.MolFromSmiles("c1ccccc1")
+    conf = Chem.Conformer(6)
+    for i in range(6):
+        a = math.pi * i / 3
+        conf.SetAtomPosition(i, Point3D(1.4 * math.cos(a), 1.4 * math.sin(a), 0.0))
+    mol.AddConformer(conf, assignId=True)
+    return mol
+
+
+class _Glyphs(dict):
+    """The host's glyph source: atom positions with their radii."""
+
+    def __init__(self, points, radii):
+        super().__init__(radii=radii)
+        self.points = points
+
+
+class TestHostViewIsFollowed:
+    def _generate(self, mol, style="ball_and_stick", color_map=None, glyphs=None, **settings):
+        mw = _export_mw(color_map)
+        mw.init_manager.settings = settings
+        mw.view_3d_manager.current_3d_style = style
+        mw.view_3d_manager.glyph_source = glyphs
+        return _povray.generate_povray_scene(mol, mw)[0]
+
+    @pytest.mark.parametrize("name, base", [
+        ("Ball & Stick (Advanced Rendering)", "ball_and_stick"),
+        ("CPK (Advanced Rendering)", "cpk"),
+        ("Wireframe (Advanced Rendering)", "wireframe"),
+        ("Stick (Advanced Rendering)", "stick"),
+        ("Blender Preview", "ball_and_stick"),
+    ])
+    def test_other_styles_use_their_base_style(self, qapp, name, base):
+        mol = _benzene()
+        assert self._generate(mol, name) == self._generate(mol, base)
+
+    def test_colors_of_an_earlier_molecule_are_not_used(self, qapp):
+        mol = _benzene()
+        red = {f"atom_{i}": (255, 0, 0) for i in range(6)}
+        here = [tuple(p) for p in mol.GetConformer().GetPositions()]
+        elsewhere = [(x + 1.0, y, z) for x, y, z in here]
+        red_text = "srgb <1.000, 0.000, 0.000>"
+        radii = [0.777] * 6
+        assert red_text in self._generate(mol, color_map=red, glyphs=_Glyphs(here, radii))
+        for points in (elsewhere, here[:4]):
+            text = self._generate(mol, color_map=red, glyphs=_Glyphs(points, radii))
+            assert red_text not in text
+            assert "0.777" not in text
+
+    def test_aromatic_circles(self, qapp):
+        mol = _benzene()
+        assert "\ntorus {" not in self._generate(mol)
+        text = self._generate(mol, display_aromatic_circles_3d=True)
+        assert text.count("\ntorus {") == 1
+        assert "0.7700, 0.0600" in text  # 0.55 x ring radius, 0.6 x bond radius
+        assert "\ntorus {" not in self._generate(
+            mol, display_aromatic_circles_3d=True, display_kekule_3d=True
+        )
+
+    def test_kekule_setting_draws_double_bonds(self, qapp):
+        mol = _benzene()
+        assert self._generate(mol).count("\ncylinder {") == 6
+        # three single bonds and three double ones of two split sticks
+        assert self._generate(mol, display_kekule_3d=True).count("\ncylinder {") == 15
