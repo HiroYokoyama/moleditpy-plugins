@@ -139,6 +139,26 @@ def _sanitize_helper(chem_ns):
     )
 
 
+def _module_fn(name, **extra_globals):
+    """One of the plugin's real module-level helpers."""
+    return _extract_method_as_fn(
+        XYZ_EDITOR_PATH, None, name, extra_globals=extra_globals
+    )
+
+
+class _MockBond:
+    """A bond to carbon unless told otherwise."""
+
+    def __init__(self, order=1.0, other_num=6):
+        self._order, self._other_num = order, other_num
+
+    def GetBondTypeAsDouble(self):
+        return self._order
+
+    def GetOtherAtom(self, _atom):
+        return SimpleNamespace(GetAtomicNum=lambda: self._other_num)
+
+
 class FakePos:
     def __init__(self, x, y, z):
         self.x, self.y, self.z = x, y, z
@@ -631,7 +651,10 @@ class TestXYZRemoveSelectedRows:
 class TestXYZLoadMolecule:
     def _fn(self):
         return _extract_method_as_fn(
-            XYZ_EDITOR_PATH, "XYZEditorWindow", "load_molecule"
+            XYZ_EDITOR_PATH,
+            "XYZEditorWindow",
+            "load_molecule",
+            extra_globals={"displayed_symbol": _module_fn("displayed_symbol")},
         )
 
     def _self(self, mol):
@@ -713,6 +736,9 @@ class _FakeRDAtom:
 
     def SetAtomicNum(self, value):
         self.num = value
+
+    def GetSymbol(self):
+        return {0: "*", 6: "C", 7: "N"}[self.num]
 
     def HasProp(self, key):
         return key in self.props
@@ -820,6 +846,11 @@ def _apply_changes_fn(chem_ns):
             "Point3D": _FakePoint3D,
             "QMessageBox": MagicMock(),
             "kekulized_copy": lambda mol: mol,
+            "displayed_symbol": _module_fn("displayed_symbol"),
+            "update_stored_charge": lambda new_mol, old_mol: None,
+            "renumber_constraints": lambda context, old_to_new: 0,
+            "numbers_after_removal": _module_fn("numbers_after_removal"),
+            "constraints_note": _module_fn("constraints_note"),
             "sanitize_or_clear_aromaticity": _sanitize_helper(chem_ns),
         },
     )
@@ -1263,6 +1294,11 @@ def _duplicate_fn():
             "Point3D": _FakePoint3D,
             "QMessageBox": MagicMock(),
             "kekulized_copy": lambda mol: mol,
+            "displayed_symbol": _module_fn("displayed_symbol"),
+            "update_stored_charge": lambda new_mol, old_mol: None,
+            "renumber_constraints": lambda context, old_to_new: 0,
+            "numbers_after_removal": _module_fn("numbers_after_removal"),
+            "constraints_note": _module_fn("constraints_note"),
             "sanitize_or_clear_aromaticity": _sanitize_helper(chem_ns),
         },
     )
@@ -1422,6 +1458,11 @@ def _adjust_h_fn(added=2, sanitize_raises=False, record=None):
             "Chem": chem_ns,
             "QMessageBox": MagicMock(),
             "kekulized_copy": lambda mol: mol,
+            "displayed_symbol": _module_fn("displayed_symbol"),
+            "update_stored_charge": lambda new_mol, old_mol: None,
+            "renumber_constraints": lambda context, old_to_new: 0,
+            "numbers_after_removal": _module_fn("numbers_after_removal"),
+            "constraints_note": _module_fn("constraints_note"),
             "sanitize_or_clear_aromaticity": _sanitize_helper(chem_ns),
             "detached_hydrogen_indices": lambda mol, scope: [],
             "reopen_hydrogen_valence": lambda rw, scope: 0,
@@ -1541,10 +1582,7 @@ class _FakeValenceAtom:
         return self._charge
 
     def GetBonds(self):
-        return [
-            SimpleNamespace(GetBondTypeAsDouble=lambda o=o: o)
-            for o in self._bond_orders
-        ]
+        return [_MockBond(o) for o in self._bond_orders]
 
     def GetNeighbors(self):
         return [
@@ -1564,7 +1602,12 @@ def _excess_h_fn(default_valences):
         XYZ_EDITOR_PATH,
         "XYZEditorWindow",
         "_excess_hydrogen_indices",
-        extra_globals={"Chem": chem_ns},
+        extra_globals={
+            "Chem": chem_ns,
+            "valence_without_metals": _module_fn(
+                "valence_without_metals", _NON_METALS=frozenset((1, 6, 7, 8))
+            ),
+        },
     )
 
 
