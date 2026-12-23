@@ -3379,7 +3379,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "OpenMM Script Generator",
-    "version": "0.2.4",
+    "version": "0.2.5",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_openmm_script_generator",
@@ -3393,9 +3393,9 @@
       "openmm",
       "openmmforcefields"
     ],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_openmm_script_generator/releases/download/v0.2.4/openmm_script_generator_0.2.4.zip",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_openmm_script_generator/releases/download/v0.2.5/openmm_script_generator_0.2.5.zip",
     "lastUpdated": "2026-12-23",
-    "sha256": "078abba8869e1dd65d5077b0f0b4174d5bdd2e45f4c634470a9c262db92df3f5",
+    "sha256": "4cee2271431d1395ffe54f43ee40e797afa02fc664424b817a09cf1808248e1d",
     "firstAppeared": "2026-11-26",
     "supported_python_version": ">=3.10",
     "supported_os": [
