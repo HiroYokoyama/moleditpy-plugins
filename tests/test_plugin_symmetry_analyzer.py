@@ -52,7 +52,11 @@ def _extract_method_as_fn(
                     func_src = ast.get_source_segment(source, item)
                     if func_src:
                         local_ns: dict = {}
-                        globs = {"logging": logging, **(extra_globals or {})}
+                        globs = {
+                            "logging": logging,
+                            "_molecular_axis": lambda mol: None,
+                            **(extra_globals or {}),
+                        }
                         exec(textwrap.dedent(func_src), globs, local_ns)
                         return local_ns[method_name]
     return None
@@ -431,6 +435,7 @@ def _extract_method_source(path, class_name, method_name):
 def _make_function(src, namespace):
     defaults = {"np": np, "re": re, "warnings": warnings,
                 "linear_sum_assignment": None, "pv": MagicMock(),
+                "_symmetry_operations": lambda a: list(a.get_symmetry_operations()),
                 "_rotation_order": lambda angle: Fraction(float(angle) / 360).limit_denominator(120).denominator}
     namespace = {**defaults, **namespace}
     exec(src, namespace)  # noqa: S102 - test-only extraction
