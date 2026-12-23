@@ -475,6 +475,7 @@ class TestClosePlugin:
             close=MagicMock(),
             deleteLater=MagicMock(),
             _bound_mol=None,
+            _previous_document=None,
             _structure_watch_timer=MagicMock(),
         )
         cleanup = extract_function(MAPPED_PATH, "MappedWidget", "_remove_surface", {})

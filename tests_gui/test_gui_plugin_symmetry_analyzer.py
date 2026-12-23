@@ -354,7 +354,7 @@ class _FakeAnalyzer:
         self.sch_symbol = "C2v" if tol < 0.15 else "Cs"
 
     def get_symmetry_operations(self):
-        return []
+        return [_op(np.eye(3))]
 
 
 class TestWorkerRunReal:
@@ -425,10 +425,10 @@ class TestAnalyzeSymmetryReal:
 
 class TestOnGroupSelectedReal:
     def test_selects_group_sorts_ops_and_labels_them(self, dlgnp):
-        analyzer = MagicMock()
-        analyzer.get_symmetry_operations.return_value = [
-            _op(_MAT_S4), _op(_MAT_E), _op(_MAT_C2),
-        ]
+        analyzer = SimpleNamespace(
+            sch_symbol="Td",
+            get_symmetry_operations=lambda: [_op(_MAT_S4), _op(_MAT_E), _op(_MAT_C2)],
+        )
         dlgnp.group_data = {"Td": {"analyzer": analyzer}}
         dlgnp.groups_list.addItem("Td  (Tol: 0.10 - 1.00 Å)")
         dlgnp.groups_list.setCurrentRow(0)
@@ -592,13 +592,15 @@ class TestSymmetrizeStructureReal:
         dlgnp.analyzer = None
         dlgnp.symmetrize_structure()  # should not raise / not touch anything
 
-    def test_no_symmetry_ops_is_noop(self, dlgnp, monkeypatch):
+    def test_no_symmetry_ops_changes_nothing_and_says_so(self, dlgnp, monkeypatch):
+        calls = _no_block_msgbox(monkeypatch)
         dlgnp.analyzer = SimpleNamespace(get_symmetry_operations=lambda: [], sch_symbol="C1")
         recorded = []
         monkeypatch.setattr(dlgnp, "update_rdkit_coords", lambda c: recorded.append(c))
         monkeypatch.setattr(dlgnp, "get_pymatgen_molecule", lambda: _mol_pmg_stub(_WATER_COORDS, _WATER_SPECIES))
         dlgnp.symmetrize_structure()
         assert recorded == []
+        assert len(calls["warning"]) == 1
 
     def test_exact_symmetric_geometry_reproduced(self, dlgnp, monkeypatch):
         _no_block_msgbox(monkeypatch)
@@ -1172,3 +1174,156 @@ def test_symmetrization_rejects_invalid_current_geometry(dlgnp, monkeypatch):
     assert messages["warning"]
     assert dlgnp.analyzer is None
     dlgnp.context.push_undo_checkpoint.assert_not_called()
+
+
+# ===========================================================================
+# Real pymatgen: thin molecules, linear molecules, closed operation lists
+# ===========================================================================
+
+
+def _real_libraries(monkeypatch):
+    Molecule = pytest.importorskip("pymatgen.core").Molecule
+    analyzer = pytest.importorskip("pymatgen.symmetry.analyzer").PointGroupAnalyzer
+    assign = pytest.importorskip("scipy.optimize").linear_sum_assignment
+    monkeypatch.setattr(_symnp, "Molecule", Molecule)
+    monkeypatch.setattr(_symnp, "PointGroupAnalyzer", analyzer)
+    monkeypatch.setattr(_symnp, "linear_sum_assignment", assign)
+    monkeypatch.setattr(_symnp, "Point3D", _P3)
+    return Molecule
+
+
+def _scan(mol, min_tol=0.01, max_tol=0.5):
+    worker = _symnp.SymmetryAnalysisWorker(mol, min_tol, max_tol)
+    found = {}
+    worker.analysis_finished.connect(lambda groups, _any: found.update(groups))
+    worker.run()
+    return found
+
+
+def _octatriyne():
+    """2,4,6-Octatriyne, staggered methyl groups (D3d)."""
+    species, coords = [], []
+    for sign in (1, -1):
+        for z in (0.605, 1.975, 3.185, 4.645):
+            species.append("C")
+            coords.append((0.0, 0.0, sign * z))
+        for k in range(3):
+            phi = np.radians(120 * k + (60 if sign < 0 else 0))
+            species.append("H")
+            coords.append((1.02 * np.cos(phi), 1.02 * np.sin(phi), sign * 5.015))
+    return species, coords
+
+
+def _zigzag_alkane(n):
+    species, coords = [], []
+    for i in range(n):
+        side = 1 if i % 2 else -1
+        x, y = 1.27 * i, 0.42 * side
+        species += ["C", "H", "H"]
+        coords += [(x, y, 0.0), (x, y + 0.63 * side, 0.89), (x, y + 0.63 * side, -0.89)]
+        if i in (0, n - 1):
+            species.append("H")
+            coords.append((x + (0.89 if i else -0.89), y - 0.63 * side, 0.0))
+    return species, coords
+
+
+@pytest.mark.parametrize(
+    "geometry, expected",
+    [(_octatriyne(), "D3d"), (_zigzag_alkane(20), "C2h"), (_zigzag_alkane(21), "C2v")],
+)
+def test_long_thin_molecules_are_not_called_linear(qapp, monkeypatch, geometry, expected):
+    Molecule = _real_libraries(monkeypatch)
+    assert set(_scan(Molecule(*geometry))) == {expected}
+
+
+def _water(delta):
+    phi = np.radians(104.5)
+    r = 0.96 + delta
+    return [(0, 0, 0), (0.96, 0, 0), (r * np.cos(phi), r * np.sin(phi), 0)]
+
+
+@pytest.mark.parametrize("delta", [0.05, 0.01, 0.003])
+def test_distorted_water_lists_four_operations(qapp, monkeypatch, delta):
+    Molecule = _real_libraries(monkeypatch)
+    groups = _scan(Molecule(["O", "H", "H"], _water(delta)))
+    operations = _symnp._symmetry_operations(groups["C2v"]["analyzer"])
+    assert len(operations) == 4
+    assert sorted(round(np.linalg.det(op.rotation_matrix)) for op in operations) == [-1, -1, 1, 1]
+
+
+def test_rotoreflection_group_lists_all_its_operations(qapp, monkeypatch):
+    Molecule = _real_libraries(monkeypatch)
+    s4 = np.array([[0, -1, 0], [1, 0, 0], [0, 0, -1.0]])
+    species, coords = ["C"], [np.zeros(3)]
+    for vector, element in (((1.2, 0.5, 0.8), "F"), ((1.9, 1.1, 0.3), "H")):
+        for power in range(4):
+            species.append(element)
+            coords.append(np.linalg.matrix_power(s4, power) @ np.array(vector))
+    groups = _scan(Molecule(species, coords), max_tol=0.05)
+    assert set(groups) == {"S4"}
+    operations = _symnp._symmetry_operations(groups["S4"]["analyzer"])
+    assert len(operations) == 4
+    assert any(np.allclose(op.rotation_matrix, s4) for op in operations)
+
+
+@pytest.mark.parametrize(
+    "symbol, order",
+    [("C1", 1), ("Cs", 2), ("Ci", 2), ("C3", 3), ("C2v", 4), ("C3h", 6), ("D3", 6),
+     ("D2d", 8), ("D6h", 24), ("S4", 4), ("Td", 24), ("Oh", 48), ("Ih", 120),
+     ("C*v", None), ("D*h", None), ("Kh", None)],
+)
+def test_group_orders(symbol, order):
+    assert _symnp._group_order(symbol) == order
+
+
+def test_operations_that_do_not_close_are_not_offered():
+    normal = np.array([np.cos(np.radians(20)), 0.0, np.sin(np.radians(20))])
+    mirror = np.eye(3) - 2 * np.outer(normal, normal)
+    assert _symnp._close_operations([_rot_z(180), _refl(0)], 4, 0.1) is not None
+    assert _symnp._close_operations([_rot_z(180), mirror], 4, 0.1) is None
+
+
+def _symmetrize(dlgnp, monkeypatch, numbers, coords, tolerance):
+    _real_libraries(monkeypatch)
+    calls = _no_block_msgbox(monkeypatch)
+    mol = _NPMol(numbers, np.array(coords, dtype=float))
+    dlgnp.context.current_molecule = mol
+    pmg = dlgnp.get_pymatgen_molecule()
+    dlgnp.analyzer = _scan(pmg, tolerance, tolerance).popitem()[1]["analyzer"]
+    dlgnp._scanned_fingerprint = dlgnp._molecule_fingerprint()
+    dlgnp.symmetrize_structure()
+    result = [list(mol.GetConformer().GetAtomPosition(i)) for i in range(len(numbers))]
+    return np.array(result), calls
+
+
+def test_symmetrizing_distorted_water_equalises_the_bonds(dlgnp, monkeypatch):
+    actual, calls = _symmetrize(dlgnp, monkeypatch, [8, 1, 1], _water(0.05), 0.2)
+    first, second = np.linalg.norm(actual[1:] - actual[0], axis=1)
+    assert first == pytest.approx(second, abs=2e-3)
+    assert first == pytest.approx(0.985, abs=5e-3)
+    assert calls["question"] == []
+
+
+@pytest.mark.parametrize(
+    "numbers, coords",
+    [([8, 6, 8], [(-1.18, 0.03, 0), (0, 0, 0), (1.14, 0.03, 0)]),
+     ([1, 6, 7], [(-1.06, 0.05, 0), (0, 0, 0), (1.15, 0, 0)])],
+)
+def test_symmetrizing_a_bent_linear_molecule_straightens_it(dlgnp, monkeypatch, numbers, coords):
+    actual, _calls = _symmetrize(dlgnp, monkeypatch, numbers, coords, 0.1)
+    left, right = actual[0] - actual[1], actual[2] - actual[1]
+    assert np.linalg.norm(np.cross(left, right)) == pytest.approx(0.0, abs=1e-8)
+    if numbers[0] == numbers[2]:
+        assert np.linalg.norm(left) == pytest.approx(np.linalg.norm(right), abs=1e-8)
+
+
+def test_undo_checkpoint_sees_the_symmetrized_coordinates(dlgnp, monkeypatch):
+    monkeypatch.setattr(_symnp, "Point3D", _P3)
+    mol = _NPMol([1], [[0.0, 0.0, 0.0]])
+    dlgnp.context.current_molecule = mol
+    seen = []
+    dlgnp.context.push_undo_checkpoint.side_effect = lambda: seen.append(
+        list(mol.GetConformer().GetAtomPosition(0))
+    )
+    assert dlgnp.update_rdkit_coords([[1.0, 2.0, 3.0]])
+    assert seen == [[1.0, 2.0, 3.0]]

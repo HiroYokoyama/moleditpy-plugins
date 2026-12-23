@@ -1,5 +1,6 @@
 from itertools import islice
 import os
+import re
 import json
 import numpy as np
 import pyvista as pv
@@ -47,19 +48,33 @@ PLUGIN_NAME = "Cube File Viewer"
 PLUGIN_CONTEXT = None
 
 
+# 215 points per side; the file size limit bounds the memory for several data sets.
+MAX_GRID_POINTS = 10_000_000
+
+
 def parse_cube_data(filename):
     """Parse Cube records using the PySCF Calculator's strict parser logic.
 
     Kept self-contained because each viewer is installed independently.
     """
     def number(token):
-        return float(token.replace("D", "E").replace("d", "e"))
+        token = token.replace("D", "E").replace("d", "e")
+        try:
+            return float(token)
+        except ValueError:
+            # Fortran drops the E when the exponent has three digits.
+            short = re.fullmatch(r"([+-]?\d*\.\d*)([+-]\d{3})", token)
+            if short is None:
+                raise
+            return float(f"{short.group(1)}E{short.group(2)}")
     if not filename or not os.path.exists(filename):
         raise FileNotFoundError(f"File not found: {filename}")
     if os.path.getsize(filename) > 256 * 1024 * 1024:
         raise ValueError("Cube file exceeds the 256 MiB loading limit.")
 
-    with open(filename, "r", encoding="utf-8", errors="strict") as f:
+    # Only the two free-text title lines may hold undecodable bytes; a damaged
+    # number still fails to parse below.
+    with open(filename, "r", encoding="utf-8", errors="replace") as f:
         lines = f.readlines()
 
     if len(lines) < 6:
@@ -91,8 +106,8 @@ def parse_cube_data(filename):
             raise ValueError("Cube header contains nonfinite coordinates.")
         if np.linalg.matrix_rank(np.array([x_vec_raw, y_vec_raw, z_vec_raw])) != 3:
             raise ValueError("Cube axis vectors must span three dimensions.")
-        if min(nx, ny, nz) == 0 or nx * ny * nz > 2_000_000:
-            raise ValueError("Cube grid must contain 1 to 2,000,000 points.")
+        if min(nx, ny, nz) == 0 or nx * ny * nz > MAX_GRID_POINTS:
+            raise ValueError(f"Cube grid must contain 1 to {MAX_GRID_POINTS:,} points.")
 
     except (ValueError, IndexError) as e:
         raise ValueError(f"Header parsing failed: {e}") from e
@@ -125,6 +140,7 @@ def parse_cube_data(filename):
     # DSET_IDS block (count + that many ids, possibly wrapped) sits *after*
     # the atom lines -- skipping a line before them consumed the first atom.
     n_datasets = int(tokens[4]) if len(tokens) > 4 else 1
+    identifiers = []
     if n_atoms_raw < 0:
         if n_datasets != 1:
             raise ValueError("Negative NATOMS requires NVAL absent or equal to one.")
@@ -142,8 +158,8 @@ def parse_cube_data(filename):
                 raise ValueError("Incomplete cube dataset identifiers")
         except (ValueError, IndexError) as exc:
             raise ValueError("Malformed cube dataset identifiers") from exc
-    if n_datasets < 1 or nx * ny * nz * n_datasets > 2_000_000:
-        raise ValueError("Cube dataset size exceeds the loading limit.")
+    if n_datasets < 1:
+        raise ValueError("Cube dataset count must be positive")
 
     # --- Volumetric Data Parsing ---
     # Find start of data
@@ -175,10 +191,9 @@ def parse_cube_data(filename):
     if not np.all(np.isfinite(data_values)):
         raise ValueError("Cube contains nonfinite volumetric values")
 
-    if n_datasets > 1:
-        # Values are interleaved point by point; the first n_points of the
-        # mixed stream belong to no single orbital.
-        data_values = data_values[0 : n_points * n_datasets : n_datasets]
+    # Values are interleaved point by point; the first n_points of the mixed
+    # stream belong to no single orbital.
+    datasets = data_values.reshape(n_points, n_datasets)
 
     return {
         "atoms": atoms,
@@ -187,9 +202,24 @@ def parse_cube_data(filename):
         "y_vec": y_vec_raw,
         "z_vec": z_vec_raw,
         "dims": (nx, ny, nz),
-        "data_flat": data_values,
+        "data_flat": datasets[:, 0],
+        "datasets": datasets,
+        "dataset_ids": identifiers,
         "is_angstrom_header": is_angstrom_header,
     }
+
+
+def dataset_label(meta, index):
+    """Name of one data set, e.g. "data set 1 of 4 (MO 21)"."""
+    text = f"data set {index + 1} of {meta['datasets'].shape[1]}"
+    identifiers = meta["dataset_ids"]
+    return f"{text} (MO {identifiers[index]})" if identifiers else text
+
+
+def dataset_values(meta, index):
+    """One data set in the point order of the grid (X fastest)."""
+    volume = meta["datasets"][:, index].reshape(meta["dims"], order="C")
+    return volume.flatten(order="F")
 
 
 def build_grid_from_meta(meta):
@@ -251,12 +281,65 @@ def build_grid_from_meta(meta):
     vol_3d = raw_data.reshape((nx, ny, nz), order="C")
     grid.point_data["values"] = vol_3d.flatten(order="F")
 
-    return {"atoms": atoms}, grid
+    return dict(meta, atoms=atoms), grid
 
 
 def read_cube(filename):
     meta = parse_cube_data(filename)
     return build_grid_from_meta(meta)
+
+
+def confirm_replacement(context, own_dock):
+    """Ask about unsaved changes, unless a viewer of ours already did."""
+    try:
+        widget = own_dock.widget() if own_dock is not None else None
+        if (
+            getattr(widget, "_closing", True) is False
+            and widget._previous_document is not None
+            and widget._bound_mol is context.current_molecule
+        ):
+            return True
+    except RuntimeError:
+        logging.debug("The registered viewer is already deleted.")
+    state = getattr(context.get_main_window(), "state_manager", None)
+    return state is None or state.check_unsaved_changes() is not False
+
+
+def remember_document(context):
+    """The structure, file and edit state that the cube replaces."""
+    mw = context.get_main_window()
+    state = getattr(mw, "state_manager", None)
+    ui = getattr(mw, "ui_manager", None)
+    return {
+        "mol": context.current_molecule,
+        "file": context.get_current_file(),
+        "unsaved": getattr(state, "has_unsaved_changes", False) is True,
+        "editable": getattr(ui, "is_2d_editable", True) is not False,
+    }
+
+
+def restore_document(context, document):
+    """Put back what remember_document() recorded."""
+    mol = document["mol"]
+    context.current_molecule = mol
+    context.set_current_file(document["file"])
+    if document["unsaved"]:
+        context.mark_project_modified()
+    ui = context.get_main_window().ui_manager
+    if document["editable"]:
+        ui.restore_ui_for_editing()
+        if mol is not None:
+            ui.enable_3d_features(True)
+    if mol is not None:
+        context.reset_3d_camera()
+
+
+def structure_positions(mol):
+    """Copy of the atom coordinates, or None without a conformer."""
+    try:
+        return np.array(mol.GetConformer().GetPositions(), dtype=float)
+    except (AttributeError, RuntimeError, TypeError, ValueError):
+        return None
 
 
 class CubeViewerDock(QDockWidget):
@@ -305,6 +388,11 @@ class CubeViewerWidget(QWidget):
         # one (e.g. opening/dropping a different .xyz), so the now-mismatched
         # orbital surface doesn't linger over the wrong geometry.
         self._bound_mol = None
+        self._bound_positions = None
+        # What the cube replaced, given back when the viewer is closed.
+        self._previous_document = None
+        self._context = None
+        self._meta = None
         self._structure_watch_timer = QTimer(self)
         self._structure_watch_timer.timeout.connect(self._check_structure_still_bound)
         self._structure_watch_timer.start(1500)
@@ -353,9 +441,8 @@ class CubeViewerWidget(QWidget):
         # User requested hardcoded 0.05
         default_val = 0.05
 
-        # If default is outside the max range, adjust it
-        if default_val > self.max_val:
-            default_val = self.max_val * 0.1
+        # At or above the data maximum no surface exists.
+        default_val = self._visible_isovalue(default_val)
 
         self.spin.setValue(default_val)
 
@@ -375,7 +462,21 @@ class CubeViewerWidget(QWidget):
         self.slider.valueChanged.connect(self.on_slider_changed)
         ctrl_layout.addWidget(self.slider)
 
+        # Shown only for a file with several orbitals.
+        self.dataset_row = QWidget()
+        dataset_layout = QHBoxLayout(self.dataset_row)
+        dataset_layout.setContentsMargins(0, 0, 0, 0)
+        dataset_layout.addWidget(QLabel("Data set:"))
+        self.combo_dataset = QComboBox()
+        self.combo_dataset.currentIndexChanged.connect(self.on_dataset_changed)
+        dataset_layout.addWidget(self.combo_dataset, 1)
+        self.dataset_row.setVisible(False)
+        layout.addWidget(self.dataset_row)
+
         layout.addLayout(ctrl_layout)
+
+        self.iso_note = QLabel("")
+        layout.addWidget(self.iso_note)
 
         # --- Color Controls ---
         # Fixed size for color buttons to align them nicely
@@ -481,7 +582,9 @@ class CubeViewerWidget(QWidget):
 
                 # Apply settings
                 if "isovalue" in settings:
-                    self.spin.setValue(float(settings["isovalue"]))
+                    isovalue = float(settings["isovalue"])
+                    if 0 < isovalue < self.data_max:
+                        self.spin.setValue(isovalue)
 
                 if "color_p" in settings:
                     col = settings["color_p"]
@@ -707,10 +810,44 @@ class CubeViewerWidget(QWidget):
                     smooth_shading=smooth,
                 )
 
+            self.iso_note.setText(
+                ""
+                if iso_p.n_points > 0 or iso_n.n_points > 0
+                else "No surface at this isovalue."
+            )
             self.plotter.render()
 
         except Exception as e:
             logging.warning("Iso update error: %s", e, exc_info=True)
+
+    def _visible_isovalue(self, value):
+        """*value*, or a safe start value where *value* would show nothing."""
+        return value if 0 < value < self.data_max else self.max_val * 0.1
+
+    def bind_datasets(self, meta):
+        """Offer the data sets of a file that holds more than one."""
+        self._meta = meta
+        count = meta["datasets"].shape[1]
+        self.combo_dataset.blockSignals(True)
+        self.combo_dataset.clear()
+        self.combo_dataset.addItems([dataset_label(meta, i) for i in range(count)])
+        self.combo_dataset.blockSignals(False)
+        self.dataset_row.setVisible(count > 1)
+
+    def on_dataset_changed(self, index):
+        """Contour another data set of the same file."""
+        if self._meta is None or index < 0:
+            return
+        values = dataset_values(self._meta, index)
+        self.grid.point_data["values"] = values
+        self.data_max = max(float(np.max(np.abs(values))), 1e-6)
+        self.max_val = self.data_max * 1.2
+        isovalue = self._visible_isovalue(self.spin.value())
+        self.spin.blockSignals(True)
+        self.spin.setRange(0.00001, self.max_val)
+        self.spin.setValue(isovalue)
+        self.spin.blockSignals(False)
+        self.on_spin_changed(isovalue)
 
     def on_opacity_changed(self, val):
         opacity = val / 100.0
@@ -749,6 +886,19 @@ class CubeViewerWidget(QWidget):
     def bind_structure(self, mol):
         """Record the molecule this cube belongs to, to detect later mismatch."""
         self._bound_mol = mol
+        self._bound_positions = structure_positions(mol)
+
+    def _shows_bound_structure(self):
+        """True while the main window shows the cube's atoms where they were."""
+        if getattr(self.mw, "current_mol", None) is not self._bound_mol:
+            return False
+        # Align and Mirror move the atoms of the same molecule object.
+        positions = structure_positions(self._bound_mol)
+        if positions is None or self._bound_positions is None:
+            return True
+        return positions.shape == self._bound_positions.shape and np.allclose(
+            positions, self._bound_positions, rtol=0.0, atol=1e-4
+        )
 
     def _check_structure_still_bound(self):
         """Auto-detach if the main window now shows a different molecule.
@@ -761,8 +911,7 @@ class CubeViewerWidget(QWidget):
         """
         if self._bound_mol is None:
             return
-        current = getattr(self.mw, "current_mol", None)
-        if current is not self._bound_mol:
+        if not self._shows_bound_structure():
             self._structure_watch_timer.stop()
             self._detach_stale_view()
 
@@ -778,8 +927,8 @@ class CubeViewerWidget(QWidget):
                 self.plotter.remove_actor(self.iso_actor_p)
             if self.iso_actor_n:
                 self.plotter.remove_actor(self.iso_actor_n)
-            self.plotter.remove_actor("cube_iso_p")
-            self.plotter.remove_actor("cube_iso_n")
+            # Not by the "cube_iso_p"/"cube_iso_n" names: the Advanced viewer
+            # uses the same ones in the same plotter.
             self.plotter.render()
         except Exception as e:  # noqa: BLE001 - teardown must never raise
             logging.warning("[cube_viewer.py] silenced: %s", e)
@@ -813,7 +962,7 @@ class CubeViewerWidget(QWidget):
         self._closing = True
         if getattr(self, "_initial_update_timer", None) is not None:
             self._initial_update_timer.stop()
-        if self._bound_mol is not None and getattr(self.mw, "current_mol", None) is not self._bound_mol:
+        if self._bound_mol is not None and not self._shows_bound_structure():
             self._detach_stale_view()
             return
         if getattr(self, "_structure_watch_timer", None) is not None:
@@ -822,12 +971,15 @@ class CubeViewerWidget(QWidget):
         try:
             # Full cleanup
             self.mw.plotter.clear()
-            self.mw.current_mol = None
-            self.mw.init_manager.current_file_path = None
+            if self._previous_document is not None:
+                restore_document(self._context, self._previous_document)
+            else:
+                self.mw.current_mol = None
+                self.mw.init_manager.current_file_path = None
             self.mw.plotter.render()
 
             # Restore UI state (restore_ui_for_editing lives on ui_manager, not mw)
-            if hasattr(self.mw, "ui_manager") and hasattr(
+            if self._previous_document is None and hasattr(self.mw, "ui_manager") and hasattr(
                 self.mw.ui_manager, "restore_ui_for_editing"
             ):
                 self.mw.ui_manager.restore_ui_for_editing()
@@ -914,15 +1066,15 @@ def mol_from_cube_atoms(atoms):
 
 
 def open_cube_viewer(context, fname):
-    """Core logic to open cube viewer with a specific file."""
+    """Open *fname* in the viewer; False when it was not opened."""
     main_window = context.get_main_window()
     if Chem is None:
         QMessageBox.critical(main_window, "Error", "RDKit is required for this plugin.")
-        return
+        return False
 
     try:
         if not fname:  # Should not happen if called correctly
-            return
+            return False
 
         try:
             meta, grid = read_cube(fname)
@@ -931,7 +1083,11 @@ def open_cube_viewer(context, fname):
             QMessageBox.critical(
                 main_window, "Error", f"Failed to parse Cube file:\n{e}"
             )
-            return
+            return False
+
+        old_dock = context.get_window("main_panel")
+        if not confirm_replacement(context, old_dock):
+            return False
 
         # Create Molecule straight from the parsed coordinates
         atoms = meta["atoms"]
@@ -961,10 +1117,9 @@ def open_cube_viewer(context, fname):
                             rdDetermineBonds.DetermineConnectivity(mol, charge=0)
                             break  # Break loop, accept no bonds/bad connectivity
                     else:
-                        return  # User Cancelled plugin load
+                        return False  # User Cancelled plugin load
 
         # Close existing dock via context
-        old_dock = context.get_window("main_panel")
         if old_dock:
             try:
                 widget = old_dock.widget()
@@ -974,6 +1129,8 @@ def open_cube_viewer(context, fname):
                     old_dock.close()
             except (RuntimeError, AttributeError) as _e:
                 logging.warning("[cube_viewer.py:716] silenced: %s", _e)
+
+        previous = remember_document(context)
 
         # Set current molecular data using V3 context
         # This properly updates the state, enabling PNG export, XYZ tables, etc.
@@ -996,7 +1153,10 @@ def open_cube_viewer(context, fname):
 
         # Report bonds
         nb = mol.GetNumBonds() if mol else 0
-        context.show_status_message(f"Loaded Cube. Atoms: {len(atoms)}, Bonds: {nb}")
+        message = f"Loaded Cube. Atoms: {len(atoms)}, Bonds: {nb}"
+        if meta["datasets"].shape[1] > 1:
+            message += f"; showing {dataset_label(meta, 0)}"
+        context.show_status_message(message)
 
         dock = CubeViewerDock("Cube Viewer", main_window)
         dock.setAllowedAreas(
@@ -1016,15 +1176,20 @@ def open_cube_viewer(context, fname):
 
         viewer = CubeViewerWidget(main_window, dock, grid, data_max=data_max)
         viewer.bind_structure(mol)
+        viewer.bind_datasets(meta)
+        viewer._context = context
+        viewer._previous_document = previous
         dock.setWidget(viewer)
 
         main_window.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, dock)
         context.register_window("main_panel", dock)
 
         # main_window.plotter.reset_camera() # Handled in initial_update of widget
+        return True
 
     except Exception as e:
         logging.exception("Plugin Error: %s", e)
+        return False
 
 
 def run(mw):
@@ -1051,7 +1216,7 @@ def initialize(context):
     PLUGIN_CONTEXT = context
 
     def open_cube_wrapper(fname):
-        open_cube_viewer(context, fname)
+        return open_cube_viewer(context, fname)
 
     # 1. Register File Opener (Handle File > Import)
     context.register_file_opener(".cube", open_cube_wrapper)

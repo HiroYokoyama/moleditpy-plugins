@@ -1494,3 +1494,131 @@ def test_failed_replacement_preserves_slot_and_actors(tmp_path):
     assert not win.load_into(slot, str(broken))
     assert (slot.grid, slot.path, slot.meta) == original
     mw.plotter.remove_actor.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# Structures the host did not load, changes of document, the 2D editor
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def hosted(tmp_path):
+    """The comparator wired to a host that locks the editor as the real one does."""
+    from orbital_comparator_harness import load_with_stateful_qt
+
+    mod = load_with_stateful_qt(ORBITAL_COMPARATOR_PATH)
+    ui = SimpleNamespace(is_2d_editable=True, enable_3d_features=MagicMock())
+    ui.restore_ui_for_editing = lambda: setattr(ui, "is_2d_editable", True)
+    mw = SimpleNamespace(plotter=MagicMock(), ui_manager=ui)
+    ctx = MagicMock()
+    ctx.get_main_window.return_value = mw
+    ctx.enter_3d_viewer_mode.side_effect = lambda: setattr(ui, "is_2d_editable", False)
+    mod.initialize(ctx)
+    reset = ctx.register_document_reset_handler.call_args[0][0]
+
+    def show(_xyz, source_name=""):
+        reset()
+        ui.is_2d_editable = False
+        return object()
+
+    ctx.show_xyz_data.side_effect = show
+    mod.run(mw)
+    return SimpleNamespace(
+        mod=mod, mw=mw, ui=ui, ctx=ctx, reset=reset, show=show, tmp=tmp_path,
+        win=mw.orbital_comparator_window,
+    )
+
+
+def test_a_cancelled_structure_leaves_the_other_molecule_alone(hosted):
+    hosted.ctx.show_xyz_data.side_effect = lambda *a, **k: None
+    paths = [str(_write_cube(hosted.tmp, name=f"c{i}.cube")) for i in range(3)]
+    assert hosted.win.load_paths(paths) == 3
+    assert hosted.ctx.show_xyz_data.call_count == 1  # one question for the batch
+    assert _meshes(hosted) == []
+    assert hosted.ui.is_2d_editable is True
+    assert "Load Structure" in hosted.win.lbl_status.text()
+    hosted.win.on_live_change()
+    assert _meshes(hosted) == []
+
+    hosted.ctx.show_xyz_data.side_effect = hosted.show
+    hosted.win.load_structure()
+    assert "orb_cmp2_n" in _meshes(hosted)
+
+
+def test_a_cube_added_after_a_cancel_offers_its_structure_again(hosted):
+    hosted.ctx.show_xyz_data.side_effect = lambda *a, **k: None
+    hosted.win.load_paths([str(_write_cube(hosted.tmp, name="a.cube"))])
+    hosted.ctx.show_xyz_data.side_effect = hosted.show
+    hosted.win.load_paths([str(_write_cube(hosted.tmp, name="b.cube"))])
+    assert hosted.ctx.show_xyz_data.call_count == 2
+    assert hosted.win._structure_loaded is True
+    assert "orb_cmp1_p" in _meshes(hosted)
+
+
+def test_cancelling_another_structure_keeps_the_present_one_drawn(hosted):
+    hosted.win.load_paths([str(_write_cube(hosted.tmp))])
+    hosted.ctx.show_xyz_data.side_effect = lambda *a, **k: None
+    hosted.mw.plotter.add_mesh.reset_mock()
+    hosted.win.load_structure()
+    assert hosted.win._structure_loaded is True
+    assert "orb_cmp0_p" in _meshes(hosted)
+
+
+def test_a_new_document_takes_the_loaded_cubes_with_it(hosted):
+    hosted.win.load_paths([str(_write_cube(hosted.tmp, name="old.cube"))])
+    hosted.reset()
+    assert all(slot.grid is None for slot in hosted.win.slots)
+    hosted.mw.plotter.add_mesh.reset_mock()
+    hosted.ctx.show_xyz_data.reset_mock()
+    hosted.win.load_paths([str(_write_cube(hosted.tmp, name="new.cube"))])
+    assert hosted.win.slots[0].path.endswith("new.cube")
+    hosted.ctx.show_xyz_data.assert_called_once()
+    assert {name[:8] for name in _meshes(hosted)} == {"orb_cmp0"}
+
+
+def test_opening_without_a_cube_leaves_the_editor_usable(hosted):
+    assert hosted.ui.is_2d_editable is True
+    hosted.win.closeEvent(MagicMock())
+    assert hosted.ui.is_2d_editable is True
+
+
+def test_closing_gives_back_the_editor_it_locked(hosted):
+    hosted.win.load_paths([str(_write_cube(hosted.tmp))])
+    assert hosted.ui.is_2d_editable is False
+    hosted.win.closeEvent(MagicMock())
+    assert hosted.ui.is_2d_editable is True
+    hosted.ui.enable_3d_features.assert_called_once_with(True)
+
+
+def test_closing_leaves_a_viewer_mode_it_did_not_start(hosted):
+    hosted.ui.is_2d_editable = False  # an XYZ file was open already
+    hosted.win.load_paths([str(_write_cube(hosted.tmp))])
+    hosted.win.closeEvent(MagicMock())
+    assert hosted.ui.is_2d_editable is False
+
+
+def test_the_opener_reports_an_unreadable_cube(hosted):
+    hosted.mod.QMessageBox = MagicMock()
+    opener = hosted.ctx.register_file_opener.call_args_list[0].args[1]
+    bad = hosted.tmp / "bad.cube"
+    bad.write_text("not a cube", encoding="utf-8")
+    assert opener(str(bad)) is False
+    assert opener(str(_write_cube(hosted.tmp))) is True
+
+
+def test_another_orbital_of_the_file_can_be_chosen(hosted):
+    path = hosted.tmp / "two.cube"
+    values = " ".join(f"{i} {100 + i}" for i in range(8))
+    path.write_text(
+        "a\nb\n-1 0 0 0\n2 1 0 0\n2 0 1 0\n2 0 0 1\n8 8 0 0 0\n2 21 22\n" + values,
+        encoding="utf-8",
+    )
+    slot = hosted.win.slots[0]
+    hosted.win.load_into(slot, str(path))
+    assert "data set 1 of 2 (MO 21)" in slot.lbl_info.text()
+    assert slot.combo_dataset.isVisible()
+    slot.show_dataset(1)
+    assert "data set 2 of 2 (MO 22)" in slot.lbl_info.text()
+    assert list(slot.grid.point_data["values"]) == [100, 104, 102, 106, 101, 105, 103, 107]
+    hosted.win.clear_slot(slot)
+    assert not slot.combo_dataset.isVisible()
