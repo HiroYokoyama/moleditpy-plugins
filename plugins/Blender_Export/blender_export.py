@@ -69,6 +69,7 @@ def export_to_blender(context):
     except IndexError as _e:
         logging.warning("[blender_export.py:48] silenced: %s", _e)
 
+    default_name += ".py"
     default_path = (
         os.path.join(default_dir, default_name) if default_dir else default_name
     )
@@ -87,6 +88,14 @@ def export_to_blender(context):
     # Ensure .py extension
     if not file_path.lower().endswith(".py"):
         file_path += ".py"
+        # The dialog has checked the name without the extension only
+        if os.path.exists(file_path) and (
+            QMessageBox.question(
+                mw, "Replace File?", f"{file_path}\nalready exists. Replace it?"
+            )
+            != QMessageBox.StandardButton.Yes
+        ):
+            return
 
     try:
         # Generate and save the Blender script
@@ -99,6 +108,14 @@ def export_to_blender(context):
             f"Blender script exported to {file_path}", 3000
         )
 
+        unknown_style = _base_style(mw)[1]
+        style_note = (
+            f"\n\nThe 3D style '{unknown_style}' cannot be exported; "
+            "ball and stick was written instead."
+            if unknown_style
+            else ""
+        )
+
         # Show success message with instructions
         QMessageBox.information(
             mw,
@@ -108,7 +125,9 @@ def export_to_blender(context):
             "1. Open Blender\n"
             "2. Switch to the Scripting workspace\n"
             "3. Open the exported .py file\n"
-            "4. Click 'Run Script' or press Alt+P",
+            "4. Click 'Run Script' or press Alt+P\n\n"
+            "Running the script deletes the objects of the open scene; set "
+            "CLEAR_SCENE = False in the file to keep them." + style_note,
         )
 
     except Exception as e:
@@ -116,6 +135,71 @@ def export_to_blender(context):
             mw, "Export Failed", f"Failed to export Blender script:\n{str(e)}"
         )
         PLUGIN_CONTEXT.show_status_message(f"Export failed: {e}", 3000)
+
+
+BASE_STYLES = ("ball_and_stick", "cpk", "wireframe", "stick")
+
+
+def _base_style(mw):
+    """``(base style, name)`` of the active 3D style; the name only if unknown."""
+    raw = str(
+        getattr(getattr(mw, "view_3d_manager", None), "current_3d_style", None)
+        or "ball_and_stick"
+    )
+    # "Ball & Stick (Advanced Rendering)" draws the base style before the brackets
+    words = raw.split("(")[0].lower().replace("&", " and ").replace("_", " ").split()
+    name = "_".join(words)
+    return (name, None) if name in BASE_STYLES else ("ball_and_stick", raw)
+
+
+def _host_colors_are_current(mw, conf, n_atoms):
+    """Whether the host's last own drawing was made for these coordinates.
+
+    A 3D style of another plugin can leave the colors of an earlier molecule.
+    """
+    import numpy as np
+
+    glyphs = getattr(getattr(mw, "view_3d_manager", None), "glyph_source", None)
+    if glyphs is None:
+        return True
+    drawn = np.asarray(getattr(glyphs, "points", ()), dtype=float)
+    if drawn.shape != (n_atoms, 3):
+        return False
+    now = [conf.GetAtomPosition(i) for i in range(n_atoms)]
+    return np.allclose(drawn, [(p.x, p.y, p.z) for p in now], atol=1e-3)
+
+
+def _aromatic_circles(mol, conf, settings, style, bond_radius, atom_color):
+    """``(center, normal, radius, tube, color)`` per aromatic ring, as the host draws them."""
+    import numpy as np
+
+    if settings.get("display_kekule_3d", False) or not settings.get(
+        "display_aromatic_circles_3d", False
+    ):
+        return []
+    tube = bond_radius * settings.get("aromatic_torus_thickness_factor", 0.6)
+    circles = []
+    for ring in mol.GetRingInfo().AtomRings():
+        if not all(mol.GetAtomWithIdx(i).GetIsAromatic() for i in ring):
+            continue
+        points = np.array([list(conf.GetAtomPosition(i)) for i in ring])
+        center = points.mean(axis=0)
+        normal = np.cross(points[1] - points[0], points[2] - points[0])
+        length = np.linalg.norm(normal)
+        normal = normal / length if length > 0 else np.array([0.0, 0.0, 1.0])
+        radius = np.linalg.norm(points - center, axis=1).mean() * 0.55
+        if style == "ball_and_stick" and not settings.get(
+            "ball_stick_use_cpk_bond_color", False
+        ):
+            from PySide6.QtGui import QColor
+
+            q = QColor(settings.get("ball_stick_bond_color", "#7F7F7F"))
+            color = (q.redF(), q.greenF(), q.blueF())
+        else:
+            symbols = [mol.GetAtomWithIdx(i).GetSymbol() for i in ring]
+            color = atom_color(ring[symbols.index(max(symbols, key=symbols.count))])
+        circles.append((center, normal, float(radius), float(tube), color))
+    return circles
 
 
 def _calculate_double_bond_offset(mol, bond, conf):
@@ -211,27 +295,12 @@ def generate_blender_script(mol, mw):
         if hasattr(mw, "view_3d_manager")
         else {}
     )
-    raw_style = (
-        getattr(mw.view_3d_manager, "current_3d_style", "ball_and_stick")
-        if hasattr(mw, "view_3d_manager")
-        else "ball_and_stick"
-    )
-    current_style = str(raw_style).lower().replace(" ", "_").replace("&", "_and_")
+    if not _host_colors_are_current(mw, conf, mol.GetNumAtoms()):
+        color_map = {}
+    current_style = _base_style(mw)[0]
     settings = (
         getattr(mw.init_manager, "settings", {}) if hasattr(mw, "init_manager") else {}
     )
-
-    # Get actual atom radii from the glyph source if available
-    actual_radii = None
-    if (
-        hasattr(mw, "view_3d_manager")
-        and hasattr(mw.view_3d_manager, "glyph_source")
-        and mw.view_3d_manager.glyph_source is not None
-    ):
-        try:
-            actual_radii = mw.view_3d_manager.glyph_source["radii"]
-        except (RuntimeError, AttributeError, KeyError, IndexError, TypeError, ValueError) as _e:
-            logging.warning("[blender_export.py:181] silenced: %s", _e)
 
     # Bond parameters from settings
     if current_style == "wireframe":
@@ -368,22 +437,20 @@ def generate_blender_script(mol, mw):
 
             camera_data["angle"] = float(vtk_camera.GetViewAngle())
 
+    def atom_color(idx):
+        # Get color from actual 3D view if available, otherwise use CPK
+        if f"atom_{idx}" in color_map:
+            return tuple(c / 255.0 for c in color_map[f"atom_{idx}"])
+        symbol = mol_to_draw.GetAtomWithIdx(idx).GetSymbol()
+        return cpk_colors.get(symbol, (144 / 255.0, 144 / 255.0, 144 / 255.0))
+
     # Extract atom data
     if current_style != "wireframe":
         for atom in mol_to_draw.GetAtoms():
             idx = atom.GetIdx()
             pos = conf.GetAtomPosition(idx)
             symbol = atom.GetSymbol()
-
-            # Get color from actual 3D view if available, otherwise use CPK
-            color_key = f"atom_{idx}"
-            if color_key in color_map:
-                # Color from 3D view (RGB 0-255)
-                rgb_255 = color_map[color_key]
-                color = tuple(c / 255.0 for c in rgb_255)
-            else:
-                # Fallback to CPK color
-                color = cpk_colors.get(symbol, (144 / 255.0, 144 / 255.0, 144 / 255.0))
+            color = atom_color(idx)
 
             radius = determine_atom_radius(idx, symbol)
 
@@ -720,8 +787,15 @@ def generate_blender_script(mol, mw):
     script_lines.append("")
 
     # Create material function
+    script_lines.append("def srgb_to_linear(c):")
+    script_lines.append('    """Convert a screen color value to the linear one Blender expects"""')
+    script_lines.append(
+        "    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4"
+    )
+    script_lines.append("")
     script_lines.append("def create_material(name, color):")
-    script_lines.append('    """Create a material with the given color"""')
+    script_lines.append('    """Create a material with the given screen (sRGB) color"""')
+    script_lines.append("    color = tuple(srgb_to_linear(c) for c in color)")
     script_lines.append("    if name in bpy.data.materials:")
     script_lines.append("        return bpy.data.materials[name]")
     script_lines.append("        ")
@@ -759,9 +833,9 @@ def generate_blender_script(mol, mw):
     script_lines.append("")
 
     # Create point light function
-    script_lines.append('def create_light(location, energy=2.0, name="Sun_Light"):')
+    script_lines.append('def create_light(location, target, energy=2.0, name="Sun_Light"):')
     script_lines.append(
-        '    """Create a sun light at the given location pointing at the scene center"""'
+        '    """Create a sun light at the given location pointing at the target"""'
     )
     script_lines.append("    light_data = bpy.data.lights.new(name=name, type='SUN')")
     script_lines.append("    light_data.energy = energy")
@@ -775,9 +849,9 @@ def generate_blender_script(mol, mw):
     script_lines.append("    bpy.context.collection.objects.link(light_object)")
     script_lines.append("    light_object.location = location")
     script_lines.append("    ")
-    script_lines.append("    # Point sun direction from camera to origin")
+    script_lines.append("    # Point sun direction from the light to the target")
     script_lines.append("    from mathutils import Vector")
-    script_lines.append("    dir_vec = -Vector(location).normalized()")
+    script_lines.append("    dir_vec = (Vector(target) - Vector(location)).normalized()")
     script_lines.append(
         "    light_object.rotation_euler = dir_vec.to_track_quat('-Z', 'Y').to_euler()"
     )
@@ -838,14 +912,14 @@ def generate_blender_script(mol, mw):
     script_lines.append("    bpy.ops.object.camera_add(location=location)")
     script_lines.append("    cam = bpy.context.active_object")
     script_lines.append("    ")
+    script_lines.append("    # VTK sizes and angles are those of the picture height")
+    script_lines.append("    cam.data.sensor_fit = 'VERTICAL'")
     script_lines.append("    if orthographic:")
     script_lines.append("        cam.data.type = 'ORTHO'")
     script_lines.append("        cam.data.ortho_scale = parallel_scale * 2.0")
     script_lines.append("    else:")
     script_lines.append("        cam.data.type = 'PERSP'")
     script_lines.append("        cam.data.lens_unit = 'FOV'")
-    script_lines.append("        # VTK angle is vertical FOV")
-    script_lines.append("        cam.data.sensor_fit = 'VERTICAL'")
     script_lines.append("        cam.data.angle = math.radians(angle)")
     script_lines.append("    ")
     script_lines.append('    cam.name = "MoleditPy_Camera"')
@@ -928,6 +1002,28 @@ def generate_blender_script(mol, mw):
     script_lines.append("    return obj")
     script_lines.append("")
 
+    # Create aromatic ring function
+    script_lines.append("def create_ring(location, normal, radius, tube, color, name):")
+    script_lines.append('    """Create a torus representing an aromatic ring"""')
+    script_lines.append("    bpy.ops.mesh.primitive_torus_add(")
+    script_lines.append("        location=location,")
+    script_lines.append(
+        "        rotation=Vector(normal).to_track_quat('Z', 'Y').to_euler(),"
+    )
+    script_lines.append("        major_radius=radius,")
+    script_lines.append("        minor_radius=tube,")
+    script_lines.append("        major_segments=96,")
+    script_lines.append("        minor_segments=24")
+    script_lines.append("    )")
+    script_lines.append("    obj = bpy.context.active_object")
+    script_lines.append("    obj.name = name")
+    script_lines.append(
+        '    obj.data.materials.append(create_material(f"Mat_{name}", color))'
+    )
+    script_lines.append("    bpy.ops.object.shade_smooth()")
+    script_lines.append("    return obj")
+    script_lines.append("")
+
     # Main function
     script_lines.append("def create_molecule():")
     script_lines.append('    """Create the complete molecular structure"""')
@@ -958,6 +1054,9 @@ def generate_blender_script(mol, mw):
 
     # Add cinematic lighting setup
     script_lines.append("    # Add high-end 3-point lighting setup")
+    script_lines.append(
+        "    look_at = ({:.6f}, {:.6f}, {:.6f})".format(*camera_data["look_at"])
+    )
     lp = np.array(camera_data["location"])
     la = np.array(camera_data["look_at"])
     sky = np.array(camera_data["sky"])
@@ -978,7 +1077,7 @@ def generate_blender_script(mol, mw):
         # Main Sun (Key)
         lp_key = lp + (right_u + sky_u) * (fwd_norm * 0.2)
         script_lines.append(
-            f'    create_light(({lp_key[0]:.3f}, {lp_key[1]:.3f}, {lp_key[2]:.3f}), energy=2.5, name="Key_Light")'
+            f'    create_light(({lp_key[0]:.3f}, {lp_key[1]:.3f}, {lp_key[2]:.3f}), look_at, energy=2.5, name="Key_Light")'
         )
 
         # Rim Light (Back)
@@ -987,7 +1086,7 @@ def generate_blender_script(mol, mw):
             f"    create_rim_light(({lp_rim[0]:.3f}, {lp_rim[1]:.3f}, {lp_rim[2]:.3f}), energy={float(100 * max_dist**2):.1f})"
         )
     else:
-        script_lines.append(f"    create_light({camera_data['location']}, energy=2.0)")
+        script_lines.append(f"    create_light({camera_data['location']}, look_at, energy=2.0)")
     script_lines.append("")
 
     # Enable Cinematic Viewport Effects
@@ -1103,6 +1202,18 @@ def generate_blender_script(mol, mw):
         script_lines.append(f"    else: obj.data.materials.append(mat)")
         script_lines.append(f"    bonds.append(obj)")
 
+    circles = _aromatic_circles(
+        mol_to_draw, conf, settings, current_style, bond_radius, atom_color
+    )
+    for i, (center, normal, radius, tube, color) in enumerate(circles):
+        c_val = tuple(float(c) for c in center)
+        n_val = tuple(float(c) for c in normal)
+        color = tuple(float(c) for c in color)
+        script_lines.append(
+            f"    bonds.append(create_ring({c_val}, {n_val}, {radius:.4f}, "
+            f'{tube:.4f}, {color}, "Aromatic_Ring_{i}"))'
+        )
+
     script_lines.append("    ")
     script_lines.append("    # Join all objects into a collection for organization")
     script_lines.append('    collection_name = "Molecule"')
@@ -1120,8 +1231,9 @@ def generate_blender_script(mol, mw):
     script_lines.append("    ")
     script_lines.append("    # Move all objects to molecule collection")
     script_lines.append("    for obj in atoms + bonds:")
-    script_lines.append("        if obj.name in bpy.context.scene.collection.objects:")
-    script_lines.append("            bpy.context.scene.collection.objects.unlink(obj)")
+    script_lines.append("        for collection in list(obj.users_collection):")
+    script_lines.append("            if collection != mol_collection:")
+    script_lines.append("                collection.objects.unlink(obj)")
     script_lines.append("        if obj.name not in mol_collection.objects:")
     script_lines.append("            mol_collection.objects.link(obj)")
     script_lines.append("    ")
