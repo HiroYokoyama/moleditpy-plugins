@@ -42,7 +42,7 @@ import copy
 import logging
 
 PLUGIN_NAME = "Molecule Comparator"
-PLUGIN_VERSION = "2026.11.13"
+PLUGIN_VERSION = "2026.12.23"
 PLUGIN_SUPPORTED_MOLEDITPY_VERSION = ">=5.0.0, <6.0.0"
 PLUGIN_AUTHOR = "HiroYokoyama"
 PLUGIN_DESCRIPTION = "Compare multiple molecules in 3D, calculate RMSD, and align them."
@@ -980,6 +980,11 @@ class MoleculeComparator(QWidget):
         row = self.mol_list.currentRow()
         if row >= 0:
             self.molecules.pop(row)
+            if not self.molecules and hasattr(
+                getattr(self.mw, "view_3d_manager", None), "_plugin_color_overrides"
+            ):
+                # The main window's molecule is shown again, in its own colors.
+                self.mw.view_3d_manager._plugin_color_overrides = {}
             self.update_list()
             self.update_visualization()
             self.update_wireframe_lighting()
@@ -1343,7 +1348,10 @@ class MoleculeComparator(QWidget):
     def update_visualization(self):
         # Combine all molecules
         if not self.molecules:
-            self.context.draw_molecule_3d(None)
+            # Nothing to overlay: show the main window's own molecule. Drawing
+            # None would also make the host forget its current molecule, and a
+            # structure that exists only in 3D would be lost.
+            self.context.draw_molecule_3d(self.context.current_molecule)
             return
 
         combined_mol = Chem.Mol()
@@ -1367,6 +1375,7 @@ class MoleculeComparator(QWidget):
         # Then apply colors using the API
         controller = self.context.get_3d_controller()
         if controller:
+            colors = {}
             current_atom_offset = 0
             for entry in self.molecules:
                 mol = entry["mol"]
@@ -1385,12 +1394,16 @@ class MoleculeComparator(QWidget):
                             apply_color = True
 
                     if apply_color:
-                        try:
-                            controller.set_atom_color(global_idx, color_hex)
-                        except Exception as e:
-                            logging.warning("Failed to set atom color: %s", e)
+                        colors[global_idx] = color_hex
 
                 current_atom_offset += mol.GetNumAtoms()
+
+            # In one call: each set_atom_color would redraw the main window's
+            # molecule, which is slow atom by atom.
+            try:
+                controller.set_atom_colors(colors)
+            except Exception as e:
+                logging.warning("Failed to set atom color: %s", e)
 
             # Trigger redraw after colors are set
             self.context.draw_molecule_3d(combined_mol)
