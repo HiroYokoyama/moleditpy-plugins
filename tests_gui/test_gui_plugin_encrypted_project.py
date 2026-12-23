@@ -159,7 +159,7 @@ class TestPmeencExportImportFlow:
             plugin.on_export()
         out = target.with_suffix(".pmeenc")
         assert out.exists()
-        assert out.read_bytes()[16:] == b"CIPHER"
+        assert _enc.unpack_file(out.read_bytes())[2] == b"CIPHER"
 
     def test_export_encrypted_empty_password_warns_then_succeeds(self, qapp, tmp_path):
         plugin, ctx, mw = self._plugin(qapp)
@@ -336,7 +336,7 @@ class TestEncryptedSafety:
         assert [r for r in caplog.records if r.levelname == 'ERROR'] == []
 
     def test_file_written_by_the_first_format_still_opens(self, qapp, tmp_path, monkeypatch):
-        """Salt, then a Fernet token; 100,000 rounds. New files are the same."""
+        """Salt, then a Fernet token; 100,000 rounds. Saving it renews the format."""
         import base64
         import hashlib
 
@@ -346,8 +346,8 @@ class TestEncryptedSafety:
         for name, value in dict(Fernet=Fernet, InvalidToken=InvalidToken, hashes=hashes, PBKDF2HMAC=PBKDF2HMAC).items():
             monkeypatch.setattr(_enc, name, value)
 
-        def cipher(salt):
-            raw = hashlib.pbkdf2_hmac('sha256', b'made-up', salt, 100000, 32)
+        def cipher(salt, rounds=100000):
+            raw = hashlib.pbkdf2_hmac('sha256', b'made-up', salt, rounds, 32)
             return Fernet(base64.urlsafe_b64encode(raw))
 
         payload = {'format': 'PME Project', '2d_structure': {'atoms': [], 'bonds': []}}
@@ -361,6 +361,10 @@ class TestEncryptedSafety:
 
         plugin.mw.state_manager.create_json_data.return_value = payload
         new = tmp_path / 'new.pmeenc'
-        plugin.export_encrypted(str(new))
-        blob = new.read_bytes()
-        assert json.loads(cipher(blob[:16]).decrypt(blob[16:])) == payload
+        for path in (target, new):  # with the key in use, and with a new one
+            plugin.export_encrypted(str(path))
+            blob = path.read_bytes()
+            assert blob[:13] == b'PMEENC\r\n\x01' + (1200000).to_bytes(4, 'big')
+            assert json.loads(cipher(blob[13:29], 1200000).decrypt(blob[29:])) == payload
+            plugin.on_import(str(path))
+        assert plugin.mw.state_manager.load_from_json_data.call_count == 3

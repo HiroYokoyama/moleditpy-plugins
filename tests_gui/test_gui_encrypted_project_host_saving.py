@@ -67,8 +67,9 @@ class _Cipher:
 def _encrypted_atoms(path, password="pw"):
     """Atoms stored in a .pmeenc, read with the password."""
     blob = Path(path).read_bytes()
-    key = f"{password}:".encode() + base64.b64encode(blob[:16])
-    return json.loads(_Cipher(key).decrypt(blob[16:]))["atoms"]
+    _rounds, salt, token = _enc.unpack_file(blob)
+    key = f"{password}:".encode() + base64.b64encode(salt)
+    return json.loads(_Cipher(key).decrypt(token))["atoms"]
 
 
 # ---------------------------------------------------------------------------
@@ -263,7 +264,7 @@ def host(qapp, app_src_path, monkeypatch):
     context.current_molecule = None
     context.refresh_ui = state.update_window_title
     plugin = win.plugin = _enc.PmeencPlugin(context)
-    plugin.derive_key = lambda password, salt: (
+    plugin.derive_key = lambda password, salt, rounds: (
         f"{password}:".encode() + base64.b64encode(salt)
     )
     monkeypatch.setattr(_enc, "CRYPTOGRAPHY_AVAILABLE", True)
@@ -385,11 +386,11 @@ def _save_unsaved_question(win):
 )
 def test_save_writes_the_open_encrypted_file(open_project, tmp_path, save):
     win, target = open_project
-    salt = target.read_bytes()[:16]
+    salt = _enc.unpack_file(target.read_bytes())[1]
     _edit(win, "N")
     save(win)
     assert _encrypted_atoms(target) == ["C", "N"]
-    assert target.read_bytes()[:16] == salt  # the key in use, no new password
+    assert _enc.unpack_file(target.read_bytes())[1] == salt  # the key in use, no new password
     assert [p.name for p in tmp_path.iterdir()] == ["secret.pmeenc"]
     assert set(win.asked) <= {"Unsaved Changes"}
     assert win.state_manager.has_unsaved_changes is False
@@ -627,6 +628,17 @@ def test_plugin_reload_keeps_the_open_file_protected(open_project):
     assert win.asked == []  # the password in use was handed over
 
 
+def test_key_of_a_plugin_from_before_the_header_stays_readable(open_project):
+    """Updating the plugin while a file is open hands over a 100,000 round key."""
+    win, target = open_project
+    del win.plugin.current_rounds
+    _reload(win)
+    _edit(win, "N")
+    _save_menu(win)
+    assert _enc.unpack_file(target.read_bytes())[0] == 100_000
+    assert _encrypted_atoms(target) == ["C", "N"]
+
+
 def test_file_opened_after_a_reload_keeps_its_own_password(open_project, tmp_path):
     win, _ = open_project
     second = tmp_path / "second.pmeenc"
@@ -720,9 +732,10 @@ def test_damaged_project_keeps_the_open_document(open_project, monkeypatch, dama
             "moleditpy.core.project_validation",
             SimpleNamespace(validate_project_data=checked),
         )
-    salt = target.read_bytes()[:16]
-    key = win.plugin.derive_key("pw", salt)
-    target.write_bytes(salt + _Cipher(key).encrypt(json.dumps(data).encode()))
+    rounds, salt, _token = _enc.unpack_file(target.read_bytes())
+    key = win.plugin.derive_key("pw", salt, rounds)
+    token = _Cipher(key).encrypt(json.dumps(data).encode())
+    target.write_bytes(_enc.pack_file(rounds, salt, token))
     _edit(win, "N")
     assert win.plugin.on_import(str(target)) is False
     assert win.asked == ["Decryption Password", "Decryption Error"]

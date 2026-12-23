@@ -241,7 +241,7 @@ class TestEncryptedDeriveKey:
             key = plugin.derive_key("hunter2", b"S" * 16)
 
             assert captured["length"] == 32
-            assert captured["iterations"] == 100000
+            assert captured["iterations"] == 1_200_000
             assert captured["salt"] == b"S" * 16
             assert captured["password"] == b"hunter2"
             assert key == base64.urlsafe_b64encode(b"K" * 32)
@@ -277,13 +277,15 @@ class TestEncryptedExport:
             plugin.export_encrypted(str(target))
         return plugin, ctx, target
 
-    def test_file_layout_salt_then_ciphertext(self, tmp_path):
+    def test_file_layout_header_salt_then_ciphertext(self, tmp_path):
         with mock_optional_imports():
             mod = load_plugin(ENCRYPTED_PATH)
             plugin, _, target = self._export(mod, tmp_path)
             data = target.read_bytes()
-            assert data[:16] == b"R" * 16
-            assert data[16:] == b"ENCRYPTED_BLOB"
+            assert data[:9] == b"PMEENC\r\n\x01"
+            assert int.from_bytes(data[9:13], "big") == 1_200_000
+            assert data[13:29] == b"R" * 16
+            assert data[29:] == b"ENCRYPTED_BLOB"
 
     def test_key_and_salt_cached_after_save(self, tmp_path):
         with mock_optional_imports():
@@ -305,8 +307,9 @@ class TestEncryptedExport:
             mod = load_plugin(ENCRYPTED_PATH)
             plugin, _, target = self._export(mod, tmp_path, cached=True)
             mod.QInputDialog.getText.assert_not_called()
-            data = target.read_bytes()
-            assert data[:16] == b"C" * 16
+            assert mod.unpack_file(target.read_bytes()) == (
+                1_200_000, b"C" * 16, b"ENCRYPTED_BLOB"
+            )
 
     def test_cancel_writes_nothing(self, tmp_path):
         with mock_optional_imports():
@@ -314,6 +317,37 @@ class TestEncryptedExport:
             plugin, ctx, target = self._export(mod, tmp_path, cancel=True)
             assert not target.exists()
             ctx.show_status_message.assert_called_with("Export cancelled.")
+
+
+class TestEncryptedFileHeader:
+    @staticmethod
+    def _mod():
+        with mock_optional_imports():
+            return load_plugin(ENCRYPTED_PATH)
+
+    def test_rounds_of_the_key_are_written(self):
+        mod = self._mod()
+        blob = mod.pack_file(600_000, b"S" * 16, b"TOKEN")
+        assert mod.unpack_file(blob) == (600_000, b"S" * 16, b"TOKEN")
+        assert mod.unpack_file(b"S" * 16 + b"TOKEN") == (100_000, b"S" * 16, b"TOKEN")
+
+    @pytest.mark.parametrize("rounds", [0, 99_999, 10_000_001, 2**32 - 1])
+    def test_absurd_number_of_rounds_is_refused(self, rounds):
+        mod = self._mod()
+        with pytest.raises(ValueError, match="damaged"):
+            mod.unpack_file(mod.pack_file(rounds, b"S" * 16, b"TOKEN"))
+
+    def test_newer_format_is_named(self):
+        mod = self._mod()
+        blob = mod.HEADER.pack(mod.MAGIC, 2, 1_200_000) + b"S" * 16 + b"TOKEN"
+        with pytest.raises(ValueError, match="newer version"):
+            mod.unpack_file(blob)
+
+    @pytest.mark.parametrize("length", [8, 12, 13, 28, 29])
+    def test_cut_file_is_refused(self, length):
+        mod = self._mod()
+        with pytest.raises(ValueError, match="truncated"):
+            mod.unpack_file(mod.pack_file(1_200_000, b"S" * 16, b"TOKEN")[:length])
 
 
 class TestEncryptedPatchedSave:
@@ -373,9 +407,13 @@ class TestEncryptedImport:
             plugin._apply_patches = MagicMock()
             plugin.on_import(str(target))
 
-            plugin.derive_key.assert_called_once_with("pw", b"S" * 16)
+            opened, renewed = plugin.derive_key.call_args_list
+            assert opened.args == ("pw", b"S" * 16, 100_000)
             fernet_obj.decrypt.assert_called_once_with(b"CIPHER")
-            assert plugin.current_salt == b"S" * 16
+            # The next save uses the new number of rounds, with a salt of its own.
+            assert renewed.args == ("pw", plugin.current_salt, 1_200_000)
+            assert plugin.current_rounds == 1_200_000
+            assert plugin.current_salt != b"S" * 16
             plugin.mw.state_manager.load_from_json_data.assert_called_once_with(
                 {"a": 1}
             )
