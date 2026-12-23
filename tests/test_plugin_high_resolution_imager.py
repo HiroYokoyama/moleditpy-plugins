@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from conftest import load_plugin, make_context, mock_optional_imports
 
 PLUGINS_DIR = Path(__file__).resolve().parents[1] / "plugins"
@@ -297,3 +298,68 @@ class TestTakeScreenshotBackgroundHandling:
         bg_calls = [c.args[0] for c in ctx.plotter.set_background.call_args_list]
         assert bg_calls == ["white", "#4f4f4f"]  # finally-block restore
         mod.QMessageBox.critical.assert_called_once()
+
+
+class TestFormatsWithoutTransparency:
+    def _run(self, filename, checked=None):
+        """Save *filename*; *checked* is the start of the radio button text."""
+        with mock_optional_imports():
+            mod = load_plugin(HIRES_PATH)
+            _patch_fake_widgets(mod)
+            _FakeDialog.result = _FakeDialog.DialogCode.Accepted
+            if checked:
+                import PySide6.QtWidgets as qtw
+
+                class _Radio(_FakeRadioButton):
+                    def isChecked(self):
+                        return self.text.startswith(checked)
+
+                qtw.QRadioButton = _Radio
+            mod.QFileDialog.getSaveFileName = MagicMock(return_value=(filename, ""))
+            mod.QMessageBox.information = MagicMock()
+            mod.QMessageBox.critical = MagicMock()
+            ctx = make_context()
+            ctx.plotter = MagicMock()
+            mw = ctx.get_main_window.return_value
+            mw.init_manager.settings.get.return_value = "#4f4f4f"
+            mod.take_screenshot(ctx)
+        return mod, ctx
+
+    @pytest.mark.parametrize("name", ["shot.jpg", "shot.jpeg", "shot.bmp"])
+    def test_default_background_is_saved_white(self, tmp_path, name):
+        mod, ctx = self._run(str(tmp_path / name))
+        kwargs = ctx.plotter.screenshot.call_args.kwargs
+        assert kwargs["transparent_background"] is False
+        colors = [c.args[0] for c in ctx.plotter.set_background.call_args_list]
+        assert colors == ["white", "#4f4f4f"]
+        assert "background is white" in mod.QMessageBox.information.call_args.args[2]
+
+    def test_current_background_is_kept(self, tmp_path):
+        mod, ctx = self._run(str(tmp_path / "shot.jpg"), checked="Current")
+        kwargs = ctx.plotter.screenshot.call_args.kwargs
+        assert kwargs["transparent_background"] is False
+        ctx.plotter.set_background.assert_not_called()
+        assert "white" not in mod.QMessageBox.information.call_args.args[2]
+
+    @pytest.mark.parametrize("name", ["shot.png", "shot.tif", "shot.tiff"])
+    def test_other_raster_formats_stay_transparent(self, tmp_path, name):
+        _mod, ctx = self._run(str(tmp_path / name))
+        kwargs = ctx.plotter.screenshot.call_args.kwargs
+        assert kwargs["transparent_background"] is True
+        ctx.plotter.set_background.assert_not_called()
+
+    def test_existing_jpeg_is_replaced_by_a_valid_one(self, tmp_path):
+        np = pytest.importorskip("numpy")
+        Image = pytest.importorskip("PIL.Image")
+        out = tmp_path / "shot.jpg"
+        out.write_bytes(b"older picture")
+
+        _mod, ctx = self._run(str(out))
+        # What PyVista does with these arguments: RGBA when transparent, then
+        # a plain save. Done here because PIL is mocked while the plugin runs.
+        args, kwargs = ctx.plotter.screenshot.call_args
+        channels = 4 if kwargs.get("transparent_background") else 3
+        Image.fromarray(np.zeros((4, 6, channels), dtype="uint8")).save(args[0])
+
+        with Image.open(out) as img:
+            assert (img.format, img.size) == ("JPEG", (6, 4))

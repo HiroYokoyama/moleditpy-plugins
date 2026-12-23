@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (
 )
 
 PLUGIN_NAME = "High Resolution Imager"
-PLUGIN_VERSION = "2026.10.19"
+PLUGIN_VERSION = "2026.12.23"
 PLUGIN_SUPPORTED_MOLEDITPY_VERSION = ">=5.0.0, <6.0.0"
 PLUGIN_AUTHOR = "HiroYokoyama"
 PLUGIN_DESCRIPTION = (
@@ -89,7 +89,7 @@ def take_screenshot(context):
     bg_group = QButtonGroup(dialog)
 
     # 1. Transparent
-    rb_trans = QRadioButton("Transparent Background (Raster only)")
+    rb_trans = QRadioButton("Transparent Background (PNG and TIFF; white in other formats)")
     rb_trans.setChecked(True)
     bg_group.addButton(rb_trans)
     layout.addWidget(rb_trans)
@@ -171,6 +171,11 @@ def take_screenshot(context):
                 # Logic for background color determined by mode
                 target_bg = None
 
+                # JPEG has no transparency: Pillow refuses the picture after it
+                # has emptied the file. BMP is written with an alpha channel
+                # that many programs ignore. Both get a white background.
+                is_opaque = filename.lower().endswith((".jpg", ".jpeg", ".bmp"))
+
                 if rb_custom.isChecked():
                     target_bg = selected_bg_color[0]
                 elif rb_trans.isChecked():
@@ -180,7 +185,7 @@ def take_screenshot(context):
                     is_vector = filename.lower().endswith(
                         (".svg", ".pdf", ".eps", ".ps")
                     )
-                    if is_vector:
+                    if is_vector or is_opaque:
                         target_bg = "white"
                         # Optionally warn user?
                         # QMessageBox.warning(mw, "Vector Transparency", "True transparency is not supported for vector formats.\nBackground has been set to White instead.")
@@ -206,7 +211,10 @@ def take_screenshot(context):
                     else:
                         # PyVista Screenshot with custom window_size
                         param_dict = {"window_size": (width, height)}
-                        if rb_trans.isChecked():
+                        if is_opaque:
+                            # Not left out: the default is the plotter theme's
+                            param_dict["transparent_background"] = False
+                        elif rb_trans.isChecked():
                             param_dict["transparent_background"] = True
 
                         context.plotter.screenshot(filename, **param_dict)
@@ -215,9 +223,14 @@ def take_screenshot(context):
                     if original_bg:
                         context.plotter.set_background(original_bg)
 
-                QMessageBox.information(
-                    mw, "Success", f"Screenshot saved to:\n{filename}"
-                )
+                message = f"Screenshot saved to:\n{filename}"
+                if is_opaque and rb_trans.isChecked():
+                    message += (
+                        "\n\nThe background is white: JPEG and BMP files are "
+                        "saved without transparency. Use PNG or TIFF for a "
+                        "transparent background."
+                    )
+                QMessageBox.information(mw, "Success", message)
 
             except Exception as e:
                 QMessageBox.critical(

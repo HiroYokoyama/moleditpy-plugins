@@ -464,7 +464,7 @@ Several plugins do touch the host in other ways that are not interfaces for othe
 
 - **Patching host methods:** Encrypted Project, Structural Updater, and 3D Molecule
   on 2D.
-- **Private attributes on the main window**, prefixed `_`: Large System Viewer,
-  Molecule Styler, and Plugin Installer.
+- **Private attributes on the main window**, prefixed `_`: Encrypted Project, Large
+  System Viewer, Molecule Styler, and Plugin Installer.
 - **Functions labelled "public API" that are internal to their package:** the NMR
   predictors' `coupling.py`, and the ORCA Result Analyzer Rust parser.

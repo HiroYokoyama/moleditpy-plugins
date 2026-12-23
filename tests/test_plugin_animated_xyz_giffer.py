@@ -404,6 +404,7 @@ def _load_path_self(parse_result):
     fake.btn_play = MagicMock()
     fake.btn_next = MagicMock()
     fake.btn_save_gif = MagicMock()
+    fake.set_default_charge = MagicMock()
     fake.create_base_molecule = MagicMock()
     fake.update_view = MagicMock()
     fake.update_status = MagicMock()
@@ -635,6 +636,7 @@ def _doc_reset_self():
     fake.last_display_mol = "LAST"
     fake.lbl_file = FakeLabel()
     fake.lbl_comment = FakeLabel()
+    fake.lbl_notice = FakeLabel()
     fake.lbl_status = FakeLabel()
     fake.setWindowTitle = MagicMock()
     fake.slider = MagicMock()
@@ -799,3 +801,40 @@ class TestGifferRunPlugin:
             mw = MagicMock()
             mod.run(mw)
             assert len(called) == 1
+
+
+# ---------------------------------------------------------------------------
+# element_symbol: atom labels that RDKit does not take as they are
+# ---------------------------------------------------------------------------
+
+class TestGifferElementSymbol:
+    @pytest.fixture
+    def element_symbol(self):
+        with mock_optional_imports():
+            return load_plugin(GIFFER_PATH).element_symbol
+
+    @pytest.mark.parametrize(
+        "label, symbol",
+        [
+            ("C", "C"), ("Cl", "Cl"), ("CL", "Cl"), ("BR", "Br"), ("fe", "Fe"),
+            ("C1", "C"), ("H12", "H"), ("c3", "C"), ("Fe2", "Fe"),
+            ("1", "H"), ("6", "C"), ("17", "Cl"), ("118", "Og"),
+        ],
+    )
+    def test_known_labels(self, element_symbol, label, symbol):
+        assert element_symbol(label) == symbol
+
+    @pytest.mark.parametrize("label", ["*", "X", "Bq", "XX", "0", "119", "12a", ""])
+    def test_unknown_labels_are_dummies_not_carbon(self, element_symbol, label):
+        assert element_symbol(label) == "*"
+
+    @pytest.mark.parametrize("label", ["HG1", "CD2", "NE2", "HO2"])
+    def test_ambiguous_pdb_names_are_not_guessed(self, element_symbol, label):
+        assert element_symbol(label) == "*"
+
+    def test_table_matches_rdkit(self):
+        Chem = pytest.importorskip("rdkit.Chem")
+        with mock_optional_imports():
+            symbols = load_plugin(GIFFER_PATH).ELEMENT_SYMBOLS
+        table = Chem.GetPeriodicTable()
+        assert symbols == [table.GetElementSymbol(z) for z in range(119)]

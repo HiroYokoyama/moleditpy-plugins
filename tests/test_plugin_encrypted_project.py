@@ -7,6 +7,10 @@ All tests run headlessly — PySide6, rdkit, cryptography, etc. are mocked.
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
+
+import pytest
 
 from conftest import load_plugin, make_context, mock_optional_imports
 
@@ -74,79 +78,100 @@ class TestEncryptedProjectDocumentReset:
 
 
 # ---------------------------------------------------------------------------
-# Encrypted Project — _patch_method / _unpatch_method
+# Encrypted Project — _patch_method / _unpatch_all
+#
+# The window has the structure of MoleditPy 5: the save methods are on
+# io_manager, and the main window itself has none.
 # ---------------------------------------------------------------------------
 
+
+class _IOManager:
+    def __init__(self):
+        self.calls = []
+
+    def save_project(self):
+        self.calls.append("save_project")
+
+    def save_project_as(self):
+        self.calls.append("save_project_as")
+
+
+class _Window:
+    def __init__(self, path=None, io_manager=None):
+        self.io_manager = io_manager if io_manager is not None else _IOManager()
+        self.init_manager = SimpleNamespace(current_file_path=path)
+        self.menuBar = lambda: SimpleNamespace(actions=list)
+
+
+def _plugin_on(window):
+    with mock_optional_imports():
+        plugin = ENC.PmeencPlugin(make_context())
+    plugin.mw = window
+    plugin.export_encrypted = MagicMock()
+    return plugin
+
+
 class TestEncryptedProjectPatchMethod:
-    def _make_original(self):
-        """Return a new plain function each call.
+    def test_patch_replaces_method_on_io_manager(self):
+        plugin = _plugin_on(_Window())
+        assert plugin._patch_method("save_project") is True
+        hook = plugin.mw.io_manager.save_project
+        assert hook._is_pmeenc_patch is True
+        assert not hasattr(plugin.mw, "save_project")
 
-        Using a local def avoids two pitfalls:
-        - MagicMock: getattr(mock, "_is_pmeenc_patch", False) returns a truthy
-          MagicMock, so _patch_method's early-exit guard fires and does nothing.
-        - Bound methods: self.some_method accessed twice creates two distinct
-          wrapper objects, breaking `is` identity assertions.
-        """
-        def original_fn(): pass
-        return original_fn
+    def test_unpatch_restores_class_method(self):
+        plugin = _plugin_on(_Window())
+        plugin._patch_method("save_project")
+        plugin._unpatch_all()
+        assert "save_project" not in vars(plugin.mw.io_manager)
 
-    def test_patch_replaces_method(self):
-        original = self._make_original()
-        with mock_optional_imports():
-            ctx = make_context()
-            plugin = ENC.PmeencPlugin(ctx)
-        plugin.mw.save_project = original
-        plugin._patch_method("save_project", lambda mw, *a, **kw: None, [])
-        assert plugin.mw.save_project is not original
+    def test_unpatch_restores_a_replacement_made_by_others(self):
+        plugin = _plugin_on(_Window())
+        calls = []
+        other = lambda: calls.append("other")
+        plugin.mw.io_manager.save_project = other
+        plugin._patch_method("save_project")
+        plugin.mw.io_manager.save_project()
+        assert calls == ["other"]
+        plugin._unpatch_all()
+        assert plugin.mw.io_manager.save_project is other
 
-    def test_patched_method_has_flag(self):
-        original = self._make_original()
-        with mock_optional_imports():
-            ctx = make_context()
-            plugin = ENC.PmeencPlugin(ctx)
-        plugin.mw.save_project = original
-        plugin._patch_method("save_project", lambda mw, *a, **kw: None, [])
-        assert getattr(plugin.mw.save_project, "_is_pmeenc_patch", False) is True
-
-    def test_patch_stores_original_on_plugin(self):
-        original = self._make_original()
-        with mock_optional_imports():
-            ctx = make_context()
-            plugin = ENC.PmeencPlugin(ctx)
-        plugin.mw.save_project = original
-        plugin._patch_method("save_project", lambda mw, *a, **kw: None, [])
-        assert plugin._original_save_project is original
-
-    def test_unpatch_restores_original(self):
-        original = self._make_original()
-        with mock_optional_imports():
-            ctx = make_context()
-            plugin = ENC.PmeencPlugin(ctx)
-        plugin.mw.save_project = original
-        plugin._patch_method("save_project", lambda mw, *a, **kw: None, ["Save Project"])
-        plugin._unpatch_method("save_project", ["Save Project"])
-        assert plugin.mw.save_project is original
+    def test_unpatch_leaves_a_later_hook_of_others_alone(self):
+        plugin = _plugin_on(_Window())
+        plugin._patch_method("save_project")
+        ours = plugin.mw.io_manager.save_project
+        later = lambda: ours()
+        plugin.mw.io_manager.save_project = later
+        plugin._unpatch_all()
+        assert plugin.mw.io_manager.save_project is later
+        later()
+        assert plugin.mw.io_manager.calls == ["save_project"]
 
     def test_no_double_patch(self):
         """Second _patch_method call on already-patched method is a no-op."""
-        original = self._make_original()
-        with mock_optional_imports():
-            ctx = make_context()
-            plugin = ENC.PmeencPlugin(ctx)
-        plugin.mw.save_project = original
-        plugin._patch_method("save_project", lambda mw, *a, **kw: None, [])
-        first_patch = plugin.mw.save_project
-        plugin._patch_method("save_project", lambda mw, *a, **kw: None, [])
-        assert plugin.mw.save_project is first_patch
+        plugin = _plugin_on(_Window())
+        plugin._patch_method("save_project")
+        first_patch = plugin.mw.io_manager.save_project
+        assert plugin._patch_method("save_project") is True
+        assert plugin.mw.io_manager.save_project is first_patch
 
-    def test_patch_missing_method_does_not_raise(self):
-        """When mw doesn't have the method, _patch_method returns silently."""
-        with mock_optional_imports():
-            ctx = make_context()
-            plugin = ENC.PmeencPlugin(ctx)
-        # Use a plain object so hasattr returns False for unknown attrs
+    def test_patch_missing_method_is_reported(self):
+        plugin = _plugin_on(_Window(io_manager=SimpleNamespace()))
+        assert plugin._patch_method("save_project") is False
         plugin.mw = object()
-        plugin._patch_method("no_such_method", lambda: None, [])  # must not raise
+        assert plugin._patch_method("save_project") is False
+
+    def test_missing_hooks_warn_the_user_once_per_document(self):
+        plugin = _plugin_on(_Window("a.pmeenc", SimpleNamespace()))
+        warn = MagicMock()
+        with patch.object(ENC, "QMessageBox", SimpleNamespace(warning=warn)):
+            plugin._apply_patches()
+            plugin._apply_patches()
+            assert warn.call_count == 1
+            assert "not encrypted" in warn.call_args.args[2]
+            plugin.on_document_reset()
+            plugin._apply_patches()
+            assert warn.call_count == 2
 
 
 # ---------------------------------------------------------------------------
@@ -189,9 +214,6 @@ class TestEncryptedProjectInitialize:
 
 import base64
 import json
-from unittest.mock import MagicMock, patch
-
-import pytest
 
 
 def _enc_plugin(mod):
@@ -295,45 +317,35 @@ class TestEncryptedExport:
 
 
 class TestEncryptedPatchedSave:
-    def test_pmeenc_path_routes_to_encrypted_export(self):
-        with mock_optional_imports():
-            mod = load_plugin(ENCRYPTED_PATH)
-            plugin, _ = _enc_plugin(mod)
-            plugin.export_encrypted = MagicMock()
-            mw_instance = MagicMock()
-            mw_instance.current_file_path = "C:/data/proj.PMEENC"
-            plugin._patched_save_project(mw_instance)
-            plugin.export_encrypted.assert_called_once_with(
-                "C:/data/proj.PMEENC"
-            )
+    @pytest.mark.parametrize("method", ["save_project", "save_project_as"])
+    def test_pmeenc_path_routes_to_encrypted_export(self, method):
+        plugin = _plugin_on(_Window("C:/data/proj.PMEENC"))
+        plugin._patch_method(method)
+        getattr(plugin.mw.io_manager, method)()
+        plugin.export_encrypted.assert_called_once_with("C:/data/proj.PMEENC")
+        assert plugin.mw.io_manager.calls == []
 
-    def test_plain_path_falls_back_to_original(self):
-        with mock_optional_imports():
-            mod = load_plugin(ENCRYPTED_PATH)
-            plugin, _ = _enc_plugin(mod)
-            plugin.export_encrypted = MagicMock()
-            original = MagicMock()
-            plugin._original_save_project = original
-            mw_instance = MagicMock()
-            mw_instance.current_file_path = "C:/data/proj.pme"
-            plugin._patched_save_project(mw_instance)
-            original.assert_called_once()
-            plugin.export_encrypted.assert_not_called()
+    @pytest.mark.parametrize("path", ["C:/data/proj.pmeprj", None])
+    @pytest.mark.parametrize("method", ["save_project", "save_project_as"])
+    def test_plain_path_falls_back_to_original(self, method, path):
+        plugin = _plugin_on(_Window(path))
+        plugin._patch_method(method)
+        # A menu entry passes its checked state; the host method takes nothing.
+        getattr(plugin.mw.io_manager, method)(False)
+        assert plugin.mw.io_manager.calls == [method]
+        plugin.export_encrypted.assert_not_called()
 
-    def test_original_typeerror_falls_back_to_no_args(self):
-        with mock_optional_imports():
-            mod = load_plugin(ENCRYPTED_PATH)
-            plugin, _ = _enc_plugin(mod)
-            calls = []
+    def test_original_is_looked_up_at_call_time(self):
+        """Reaction Sketcher exchanges the class method while its mode is on."""
 
-            def original():
-                calls.append("bare")
+        class Manager(_IOManager):
+            pass
 
-            plugin._original_save_project = original
-            mw_instance = MagicMock()
-            mw_instance.current_file_path = None
-            plugin._patched_save_project(mw_instance, True)
-            assert calls == ["bare"]
+        plugin = _plugin_on(_Window("a.pmeprj", Manager()))
+        plugin._patch_method("save_project")
+        Manager.save_project = lambda self: self.calls.append("sketcher")
+        plugin.mw.io_manager.save_project()
+        assert plugin.mw.io_manager.calls == ["sketcher"]
 
 
 class TestEncryptedImport:
@@ -368,3 +380,29 @@ class TestEncryptedImport:
                 {"a": 1}
             )
             plugin._apply_patches.assert_called_once()
+            plugin.mw.edit_actions_manager.clear_all.assert_called_once_with()
+
+    def test_declined_unsaved_question_keeps_the_open_document(self, tmp_path):
+        """clear_all() asks as the host does for .pmeprj; False means keep."""
+        with mock_optional_imports():
+            mod = load_plugin(ENCRYPTED_PATH)
+            plugin, _ = _enc_plugin(mod)
+            target = tmp_path / "in.pmeenc"
+            target.write_bytes(b"S" * 16 + b"CIPHER")
+            mod.QMessageBox.critical.reset_mock()
+            mod.QInputDialog.getText.return_value = ("pw", True)
+            plugin.derive_key = MagicMock(return_value=b"KEY")
+            fernet_obj = MagicMock()
+            fernet_obj.decrypt.return_value = json.dumps({"a": 1}).encode()
+            mod.Fernet = MagicMock(return_value=fernet_obj)
+            plugin.current_key = b"OLD"
+            plugin.mw.init_manager.current_file_path = "old.pmeenc"
+            plugin.mw.edit_actions_manager.clear_all.return_value = False
+
+            with pytest.raises(ValueError, match="cancelled"):
+                plugin.on_import(str(target))
+
+            plugin.mw.state_manager.load_from_json_data.assert_not_called()
+            assert plugin.current_key == b"OLD"
+            assert plugin.mw.init_manager.current_file_path == "old.pmeenc"
+            mod.QMessageBox.critical.assert_not_called()

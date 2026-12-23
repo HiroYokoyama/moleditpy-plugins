@@ -87,7 +87,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "Animated XYZ Giffer",
-    "version": "2026.10.31",
+    "version": "2026.12.23",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "description": "A player for viewing multi-frame XYZ files and recording GIF animations using PIL.",
@@ -99,8 +99,8 @@
       "Pillow"
     ],
     "downloadUrl": "../plugins/Animated_XYZ_Giffer/animated_xyz_giffer.py",
-    "lastUpdated": "2026-10-31",
-    "sha256": "b4c529074ac25262ebd814081a1da8c8f71b9fd9081a337a754a6ef62f45e509",
+    "lastUpdated": "2026-12-23",
+    "sha256": "1134b8727b93a0995e04f85adc557f25f886bbeecef791c9036b6caeb9d48c47",
     "firstAppeared": "2025-12-15",
     "supported_python_version": ">=3.9",
     "supported_os": [
@@ -1599,7 +1599,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "High Resolution Imager",
-    "version": "2026.10.19",
+    "version": "2026.12.23",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "description": "Take high-resolution screenshots of the 3D view with custom resolution.",
@@ -1612,8 +1612,8 @@
       "PySide6-Essentials"
     ],
     "downloadUrl": "../plugins/High_Resolution_Imager/high_res_imager.py",
-    "lastUpdated": "2026-10-19",
-    "sha256": "3ebeb2bce6c9a80c28fd0a98e39bc84e825785acf2b4de9e7012cd7cd7bc7490",
+    "lastUpdated": "2026-12-23",
+    "sha256": "34b10444edcc503b57cdadd593ded42694c220730fb84dee5f494b0f4da4d3ed",
     "firstAppeared": "2026-02-05",
     "supported_python_version": ">=3.9",
     "supported_os": [
@@ -1723,7 +1723,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "Encrypted Project",
-    "version": "2026.10.19",
+    "version": "2026.12.23",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "description": "Securely saves molecular data using AES-128 encryption with password protection (.pmeenc file).",
@@ -1735,8 +1735,8 @@
       "cryptography"
     ],
     "downloadUrl": "../plugins/Encrypted_Project/encrypted_project.py",
-    "lastUpdated": "2026-10-19",
-    "sha256": "909c5b1c7f0d80d79f6eb9336f2ebb07046e35956575dffbbf7f669d3c00f597",
+    "lastUpdated": "2026-12-23",
+    "sha256": "676426d4a8c9cf937dce2e68201b8454fe68054583018f9c996e9265bf0b46a2",
     "firstAppeared": "2026-02-12",
     "supported_python_version": ">=3.9",
     "supported_os": [

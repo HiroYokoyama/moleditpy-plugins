@@ -23,7 +23,7 @@ except ImportError:
     CRYPTOGRAPHY_AVAILABLE = False
 
 PLUGIN_NAME = "Encrypted Project"
-PLUGIN_VERSION = "2026.10.19"
+PLUGIN_VERSION = "2026.12.23"
 PLUGIN_SUPPORTED_MOLEDITPY_VERSION = ">=5.0.0, <6.0.0"
 PLUGIN_AUTHOR = "HiroYokoyama"
 PLUGIN_DEPENDENCIES = ["cryptography"]
@@ -43,6 +43,10 @@ def _call_original(method, args, kwargs):
     return method(*args, **kwargs)
 
 
+class _ImportCancelled(ValueError):
+    """The user kept the open document instead of loading the encrypted one."""
+
+
 PLUGIN_DESCRIPTION = "Securely saves molecular data using AES-128 encryption with password protection (.pmeenc file)."
 
 
@@ -50,8 +54,10 @@ class PmeencPlugin:
     def __init__(self, context):
         self.context = context
         self.mw = context.get_main_window()
-        self._original_save_project = None
-        self._original_clear_all = None
+        self._save_hooks = {}  # io_manager method name -> (hook, replaced attribute)
+        self._replaced_actions = {}  # host menu text -> (menu, host action, ours)
+        self._plain_save_confirmed = False
+        self._warned_unprotected = False
         self.current_key = None  # Store the derived key
         self.current_salt = None  # Store the salt used for the key
 
@@ -71,6 +77,31 @@ class PmeencPlugin:
 
         # Register drop handler
         self.context.register_drop_handler(self.on_drop)
+
+        self._take_over_from_previous()
+
+    def _take_over_from_previous(self):
+        """Replace the hooks of the instance from before a plugin reload.
+
+        A reload makes a new instance but keeps the document, the hooks and the
+        menu entries. Left in place, the old hooks would encrypt the next file
+        with the old password, and two entries would share Ctrl+S.
+        """
+        if self.mw is None:
+            return
+        previous = getattr(self.mw, "__dict__", {}).get("_pmeenc_plugin")
+        self.mw._pmeenc_plugin = self
+        if previous is None:
+            return
+        self.current_key = previous.current_key
+        self.current_salt = previous.current_salt
+        previous.current_key = None
+        previous.current_salt = None
+        # A hook that has to stay below another plugin's passes everything on.
+        previous._plain_save_confirmed = True
+        previous._unpatch_all()
+        if self.current_key or self._is_encrypted_document():
+            self._apply_patches()
 
     def on_drop(self, file_path: str) -> bool:
         """Handle file drops. Returns True if handled."""
@@ -93,118 +124,177 @@ class PmeencPlugin:
         return False
 
     def _apply_patches(self):
-        """Apply monkey patches and reconnect signals."""
-        self._patch_method(
-            "save_project", self._patched_save_project, ["Save Project", "Ctrl+S"]
-        )
-        self._patch_method(
-            "clear_all",
-            self._patched_clear_all,
-            ["Clear All", "New", "Ctrl+Shift+C", "Ctrl+N"],
-        )
+        """Send the host's saves of an open .pmeenc through the encryption."""
+        # The host saves from three places: the File menu, the close question
+        # (io_manager.save_project) and the unsaved-changes question
+        # (io_manager.save_project_as for any file that is not a .pmeprj).
+        missing = [
+            f"io_manager.{name}"
+            for name in ("save_project", "save_project_as")
+            if not self._patch_method(name)
+        ]
+        # Qt keeps the methods the menu was connected to at startup, so the two
+        # menu entries are replaced. Reconnecting them instead would make them
+        # run twice once Reaction Sketcher moves them to its own slot.
+        if not self._replace_action("Save Project", self._on_save_action):
+            missing.append("File > Save Project")
+        if not self._replace_action(
+            "Save Project As...",
+            self._on_save_as_action,
+            "Save Project &As (Not Encrypted)...",
+        ):
+            missing.append("File > Save Project As")
 
-    def _patch_method(self, method_name, patch_func, search_terms):
-        if not hasattr(self.mw, method_name):
+        if not missing:
             return
+        logging.warning("Encrypted Project could not take over: %s", ", ".join(missing))
+        if not self._warned_unprotected:
+            self._warned_unprotected = True
+            QMessageBox.warning(
+                self.mw,
+                "Saving Is Not Protected",
+                "This version of MoleditPy does not let the plugin take over "
+                "saving. Save and Save As may write a plain .pmeprj file that "
+                "is not encrypted.\n\nTo save this project, use File > Export > "
+                "Export Encrypted (.pmeenc)...",
+            )
 
-        original_method = getattr(self.mw, method_name)
+    def _is_encrypted_document(self):
+        path = self.mw.init_manager.current_file_path
+        return bool(path) and str(path).lower().endswith(".pmeenc")
+
+    def _patch_method(self, method_name):
+        """Put a hook on one save method of io_manager; False if there is none."""
+        manager = getattr(self.mw, "io_manager", None)
+        current = getattr(manager, method_name, None)
+        if not callable(current):
+            return False
         # Avoid patching our own patches
-        if getattr(original_method, "_is_pmeenc_patch", False):
-            return
+        if getattr(current, "_is_pmeenc_patch", False) is True:
+            return True
 
-        # Store original for the plugin instance if not already stored
-        attr_name = f"_original_{method_name}"
-        if getattr(self, attr_name, None) is None:
-            setattr(self, attr_name, original_method)
+        replaced = vars(manager).get(method_name)
 
-        # Create a wrapper function that allows attributes and forwards args
         def new_method(*args, **kwargs):
-            return patch_func(self.mw, *args, **kwargs)
+            if self._is_encrypted_document() and not self._plain_save_confirmed:
+                # For encrypted saving, we ignore external args
+                self.export_encrypted(self.mw.init_manager.current_file_path)
+                return None
 
-        new_method._is_pmeenc_patch = True
-        new_method._original = original_method
-
-        # Replace on instance
-        setattr(self.mw, method_name, new_method)
-
-        # Fix signal connections for QActions
-        for action in self.mw.findChildren(QAction):
-            text = action.text().replace("&", "")
-            shortcut = action.shortcut().toString()
-
-            should_reconnect = False
-            for term in search_terms:
-                if term in text or term == shortcut:
-                    should_reconnect = True
-                    break
-
-            if should_reconnect:
-                try:
-                    # Surgical disconnect: only disconnect the original method
-                    action.triggered.disconnect(original_method)
-                except (TypeError, RuntimeError) as _e:
-                    # Fallback for complex connections or if already disconnected
-                    logging.warning("[encrypted_project.py:115] silenced: %s", _e)
-                action.triggered.connect(new_method)
-
-    def _unpatch_all(self):
-        """Revert all monkey patches."""
-        self._unpatch_method("save_project", ["Save Project", "Ctrl+S"])
-        self._unpatch_method(
-            "clear_all", ["Clear All", "New", "Ctrl+Shift+C", "Ctrl+N"]
-        )
-
-    def _unpatch_method(self, method_name, search_terms):
-        attr_name = f"_original_{method_name}"
-        original_method = getattr(self, attr_name, None)
-        current_method = getattr(self.mw, method_name, None)
-
-        if (
-            original_method
-            and current_method
-            and getattr(current_method, "_is_pmeenc_patch", False)
-        ):
-            # Restore on instance
-            setattr(self.mw, method_name, original_method)
-            setattr(self, attr_name, None)
-
-            # Reconnect signals back to original
-            for action in self.mw.findChildren(QAction):
-                text = action.text().replace("&", "")
-                shortcut = action.shortcut().toString()
-
-                should_reconnect = False
-                for term in search_terms:
-                    if term in text or term == shortcut:
-                        should_reconnect = True
-                        break
-
-                if should_reconnect:
-                    try:
-                        # Surgical disconnect: only disconnect our patch
-                        action.triggered.disconnect(current_method)
-                    except (TypeError, RuntimeError) as _e:
-                        logging.warning("[encrypted_project.py:150] silenced: %s", _e)
-                    action.triggered.connect(original_method)
-
-    def _patched_save_project(self, mw_instance, *args, **kwargs):
-        """Monkey-patched version of save_project."""
-        if (
-            mw_instance.current_file_path
-            and mw_instance.current_file_path.lower().endswith(".pmeenc")
-        ):
-            # For encrypted saving, we ignore external args
-            self.export_encrypted(mw_instance.current_file_path)
-        else:
-            original = getattr(self, "_original_save_project", None)
-            if original:
+            def save_plain():
+                # The class method is looked up now, not kept: Reaction Sketcher
+                # exchanges it when its mode is switched on and off.
+                original = replaced or getattr(type(manager), method_name).__get__(
+                    manager
+                )
                 return _call_original(original, args, kwargs)
 
-    def _patched_clear_all(self, mw_instance, *args, **kwargs):
-        """Monkey-patched version of clear_all."""
-        original = getattr(self, "_original_clear_all", None)
-        if original:
-            return _call_original(original, args, kwargs)
+            if self.current_key and not self._plain_save_confirmed:
+                # Export > PME Raw Format and the result viewers give the open
+                # document another path, but its content is still this project.
+                return self._save_plain_if_confirmed(save_plain)
+            return save_plain()
+
+        new_method._is_pmeenc_patch = True
+        setattr(manager, method_name, new_method)
+        self._save_hooks[method_name] = (new_method, replaced)
+        return True
+
+    def _find_menu_action(self, text):
+        """Return (menu, action) of a menu bar entry by its exact text."""
+        for top_action in self.mw.menuBar().actions():
+            menu = top_action.menu()
+            if menu is None:
+                continue
+            for action in menu.actions():
+                if action.text().replace("&", "") == text:
+                    return menu, action
+        return None
+
+    def _replace_action(self, text, handler, new_text=None):
+        """Hide a host menu entry and show ours in its place; False if not found."""
+        if text in self._replaced_actions:
+            return True
+        found = self._find_menu_action(text)
+        if found is None:
+            return False
+        menu, host_action = found
+
+        new_action = QAction(new_text or host_action.text(), self.mw)
+        new_action.setShortcut(host_action.shortcut())
+        new_action.triggered.connect(handler)
+        # After the host's entry, so a search by text still finds that one first.
+        entries = menu.actions()
+        position = entries.index(host_action) + 1
+        menu.insertAction(
+            entries[position] if position < len(entries) else None, new_action
+        )
+        # A hidden action also gives up its shortcut.
+        host_action.setVisible(False)
+        self._replaced_actions[text] = (menu, host_action, new_action)
+        return True
+
+    def _unpatch_all(self):
+        """Give the host its own save methods and menu entries back."""
+        manager = getattr(self.mw, "io_manager", None)
+        for method_name, (hook, replaced) in self._save_hooks.items():
+            # Left alone if another plugin has put its own hook on top: ours
+            # passes everything on when no .pmeenc is open.
+            if vars(manager).get(method_name) is not hook:
+                continue
+            if replaced is None:
+                delattr(manager, method_name)
+            else:
+                setattr(manager, method_name, replaced)
+        self._save_hooks = {}
+
+        for menu, host_action, new_action in self._replaced_actions.values():
+            menu.removeAction(new_action)
+            new_action.deleteLater()
+            host_action.setVisible(True)
+        self._replaced_actions = {}
+
+    def _on_save_action(self, _checked=False):
+        self.mw.io_manager.save_project()
+
+    def _on_save_as_action(self, _checked=False):
+        """File > Save Project As writes a plain file: ask before it does."""
+        self._save_plain_if_confirmed(lambda: self.mw.io_manager.save_project_as())
+
+    def _save_plain_if_confirmed(self, save):
+        """Run a save that writes a plain project once the user has agreed."""
+        encrypted = self._is_encrypted_document()
+        if encrypted or self.current_key:
+            keep = "File > Export > Export Encrypted (.pmeenc)..."
+            if encrypted:
+                keep = "Save, or " + keep
+            reply = QMessageBox.warning(
+                self.mw,
+                "Save Without Encryption",
+                "This project comes from an encrypted file, but this writes a "
+                "plain .pmeprj file that is NOT encrypted. Anyone can read it "
+                "without the password, and later saves go to that file.\n\n"
+                f"To keep the project encrypted, press Cancel and use {keep}\n\n"
+                "Save without encryption?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+                QMessageBox.StandardButton.Cancel,
+            )
+            if reply != QMessageBox.StandardButton.Yes:
+                self.context.show_status_message("Save cancelled.")
+                return
+
+        self._plain_save_confirmed = True
+        try:
+            save()
+        finally:
+            self._plain_save_confirmed = False
+
+        path = self.mw.init_manager.current_file_path
+        if path and str(path).lower().endswith(".pmeprj"):
+            # The open file is a plain project now.
+            self.current_key = None
+            self.current_salt = None
+            self._unpatch_all()
 
     def on_document_reset(self):
         """Called when document is cleared or a new one is created."""
@@ -219,7 +309,17 @@ class PmeencPlugin:
             if mol:
                 self.context.draw_molecule_3d(mol)
 
+        self._warned_unprotected = False
         self._unpatch_all()
+
+        # MCP Server's document reset clears, loads the content again and puts
+        # the .pmeenc path back: look once that is done.
+        QTimer.singleShot(0, self._protect_restored_document)
+
+    def _protect_restored_document(self):
+        # The flag also marks an instance that was replaced by a reload.
+        if self._is_encrypted_document() and not self._plain_save_confirmed:
+            self._apply_patches()
 
     def derive_key(self, password: str, salt: bytes) -> bytes:
         kdf = PBKDF2HMAC(
@@ -389,6 +489,13 @@ class PmeencPlugin:
                 if not isinstance(json_data, dict):
                     raise ValueError("Project data must be a JSON object.")
 
+                # As the host does for .pmeprj: ask about unsaved changes, then
+                # clear, so no plugin data of the previous project stays behind.
+                if not self.mw.edit_actions_manager.clear_all():
+                    # Raised, not returned: MoleditPy 5.0 and 5.1 ignore the
+                    # return value and would give the open document this path.
+                    raise _ImportCancelled("Import cancelled by user.")
+
                 self.mw.ui_manager.restore_ui_for_editing()
                 self.mw.state_manager.load_from_json_data(json_data)
 
@@ -411,6 +518,8 @@ class PmeencPlugin:
                 # Success: break the retry loop
                 break
 
+            except _ImportCancelled:
+                raise
             except Exception as e:
                 logging.exception("Decryption error: %s", e)
                 QMessageBox.critical(
