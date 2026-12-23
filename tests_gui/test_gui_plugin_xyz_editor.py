@@ -12,6 +12,7 @@ from __future__ import annotations
 import contextlib
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
@@ -1608,3 +1609,152 @@ class TestXYZAromaticRingsSurviveEdits:
     def test_kekulized_copy_returns_the_molecule_when_rdkit_cannot(self):
         broken = _Chem.MolFromSmiles("c1ccnc1", sanitize=False)
         assert _xyzrn.kekulized_copy(broken) is broken
+
+
+# ===========================================================================
+# What belongs to the atoms follows them: constraints, stereo, labels, charge
+# ===========================================================================
+
+
+class TestXYZEditKeepsWhatBelongsToTheAtoms:
+    @pytest.fixture
+    def edit(self, qapp, monkeypatch):
+        windows = []
+        monkeypatch.setattr(  # a modal box would block the offscreen run
+            _xyzrn.QMessageBox,
+            "critical",
+            staticmethod(lambda _parent, _title, text: pytest.fail(text)),
+        )
+
+        def _open(mol, constraints=()):
+            ctx = _real_ctx(mol=mol)
+            main_window = SimpleNamespace(
+                edit_3d_manager=SimpleNamespace(constraints_3d=list(constraints))
+            )
+            w = _xyzrn.XYZEditorWindow(context=ctx)
+            ctx.get_main_window.return_value = main_window
+            windows.append(w)
+            return w
+
+        yield _open
+        for w in windows:
+            w.update_timer.stop()
+            w.destroy()
+
+    @staticmethod
+    def _constraints(w):
+        return w.context.get_main_window().edit_3d_manager.constraints_3d
+
+    def test_constraints_follow_a_deleted_atom(self, edit):
+        """Regression: the host went on holding the old atom numbers."""
+        w = edit(
+            _real_mol(),
+            [["Distance", [1, 2], 1.4, 1e5], ("Distance", (0, 1), 1.5)],
+        )
+        w.table.selectRow(0)
+        w.remove_selected_rows()
+        w.apply_changes()
+        assert self._constraints(w) == [["Distance", [0, 1], 1.4, 1e5]]
+        assert "1 3D constraint(s)" in w.context.show_status_message.call_args[0][0]
+
+    def test_coordinate_edit_leaves_constraints_alone(self, edit):
+        constraints = [["Distance", [0, 1], 1.5]]
+        w = edit(_real_mol(), constraints)
+        w.table.item(0, 2).setText("0.1")
+        w.apply_changes()
+        assert self._constraints(w) == constraints
+
+    def test_constraints_follow_hydrogens_removed_by_adjust(self, edit):
+        rw = _Chem.RWMol(_xyz_like_mol("CC"))
+        rw.GetAtomWithIdx(0).SetAtomicNum(7)  # now has one H too many
+        rw.UpdatePropertyCache(strict=False)
+        last = rw.GetNumAtoms() - 1
+        w = edit(rw.GetMol(), [["Distance", [1, last], 1.1]])
+        w.adjust_hydrogens()
+        mol = w.context.current_molecule
+        assert mol.GetNumAtoms() == last
+        assert self._constraints(w) == [["Distance", [1, last - 1], 1.1]]
+
+    @pytest.mark.parametrize("smiles", ["C/C=C/C", "C/C=C\\C", "Cl/C=C\\Br"])
+    def test_double_bond_stereo_can_be_edited(self, edit, smiles):
+        """Regression: every Apply failed with an RDKit precondition error."""
+        mol = _xyz_like_mol(smiles)
+        before = _Chem.MolToSmiles(_Chem.RemoveHs(mol))
+        w = edit(mol)
+        w.table.item(0, 2).setText("0.12345")
+        w.apply_changes()
+        after = w.context.current_molecule
+        assert after.GetConformer().GetAtomPosition(0).x == pytest.approx(0.12345)
+        assert _Chem.MolToSmiles(_Chem.RemoveHs(after)) == before
+        assert "/" in before
+
+    @staticmethod
+    def _with_ghost(label):
+        rw = _Chem.RWMol(_real_mol())
+        ghost = _Chem.Atom(0)
+        ghost.SetProp("xyz_original_symbol", label)
+        idx = rw.AddAtom(ghost)
+        rw.GetConformer().SetAtomPosition(idx, _Point3D(5.0, 0.0, 0.0))
+        rw.UpdatePropertyCache(strict=False)
+        return rw.GetMol()
+
+    @pytest.mark.parametrize("label", ["Bq", "X", "H:"])
+    def test_ghost_label_of_a_loaded_file(self, edit, label):
+        """Regression: shown, saved and copied as "*"."""
+        w = edit(self._with_ghost(label))
+        assert w.table.item(3, 1).text() == label
+        w.table.item(0, 2).setText("0.1")
+        w.apply_changes()
+        assert w.table.item(3, 1).text() == label
+        assert w.context.current_molecule.GetAtomWithIdx(3).GetAtomicNum() == 0
+
+    def test_relabelled_ghost_becomes_the_element(self, edit):
+        w = edit(self._with_ghost("Bq"))
+        w.table.item(3, 1).setText("N")
+        w.apply_changes()
+        atom = w.context.current_molecule.GetAtomWithIdx(3)
+        assert atom.GetAtomicNum() == 7
+        assert not atom.HasProp("xyz_original_symbol")
+        assert w.table.item(3, 1).text() == "N"
+
+    def test_duplicated_ghost_keeps_its_label(self, edit):
+        w = edit(self._with_ghost("Bq"))
+        w.duplicate_atoms()
+        assert w.table.item(7, 1).text() == "Bq"
+
+    def test_stored_charge_follows_duplicated_and_deleted_ions(self, edit):
+        """Regression: the XYZ title line still said chrg = 1 for two cations."""
+        mol = _xyz_like_mol("[NH4+]")
+        mol.SetIntProp("_xyz_charge", 1)
+        w = edit(mol)
+        w.duplicate_atoms()
+        assert w.context.current_molecule.GetIntProp("_xyz_charge") == 2
+        w.table.clearSelection()
+        for row in range(5):
+            w.table.selectRow(0)
+            w.remove_selected_rows()
+        w.apply_changes()
+        assert w.context.current_molecule.GetIntProp("_xyz_charge") == 1
+
+    def test_stored_charge_without_formal_charges_is_kept(self, edit):
+        mol = _real_mol()
+        mol.SetIntProp("_xyz_charge", -1)
+        w = edit(mol)
+        w.table.selectRow(0)
+        w.remove_selected_rows()
+        w.apply_changes()
+        assert w.context.current_molecule.GetIntProp("_xyz_charge") == -1
+
+    @pytest.mark.parametrize("ligand", ["O", "N"])
+    def test_adjust_h_keeps_hydrogens_of_a_coordinated_ligand(self, edit, ligand):
+        """Regression: the bond to the metal counted as valence of O or N."""
+        rw = _Chem.RWMol(_xyz_like_mol(ligand))
+        n_atoms = rw.GetNumAtoms()
+        metal = rw.AddAtom(_Chem.Atom(30))
+        rw.GetAtomWithIdx(metal).SetNoImplicit(True)
+        rw.AddBond(0, metal, _Chem.BondType.SINGLE)
+        rw.GetConformer().SetAtomPosition(metal, _Point3D(0.0, 0.0, 2.1))
+        rw.UpdatePropertyCache(strict=False)
+        w = edit(rw.GetMol())
+        w.adjust_hydrogens()
+        assert w.context.current_molecule.GetNumAtoms() == n_atoms + 1

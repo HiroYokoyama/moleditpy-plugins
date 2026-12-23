@@ -753,6 +753,9 @@ class _MockBond:
     def GetBondTypeAsDouble(self):
         return self._btd
 
+    def GetOtherAtom(self, _atom):
+        return SimpleNamespace(GetAtomicNum=lambda: 6)
+
 
 class TestExcessHydrogenIndices:
     def _fn(self):
@@ -765,7 +768,15 @@ class TestExcessHydrogenIndices:
             BOND_EDITOR_PATH,
             "BondEditorWindow",
             "_excess_hydrogen_indices",
-            extra_globals={"Chem": chem_ns},
+            extra_globals={
+                "Chem": chem_ns,
+                "valence_without_metals": extract_function(
+                    BOND_EDITOR_PATH,
+                    None,
+                    "valence_without_metals",
+                    extra_globals={"_NON_METALS": frozenset((1, 6, 7, 8))},
+                ),
+            },
         )
 
     def test_removes_largest_id_first(self):

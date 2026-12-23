@@ -148,6 +148,80 @@ def sanitize_or_clear_aromaticity(rw):
     return False
 
 
+def renumber_constraints(context, old_to_new):
+    """Give the host's 3D constraints the new atom numbers.
+
+    The host stores them by atom number and does not follow an edit made here.
+    Constraints on a deleted atom are dropped; returns how many.
+    """
+    manager = getattr(context.get_main_window(), "edit_3d_manager", None)
+    constraints = getattr(manager, "constraints_3d", None)
+    if not isinstance(constraints, list) or not constraints:
+        return 0
+    kept = [
+        [kind, [old_to_new[i] for i in atoms], *rest]
+        for kind, atoms, *rest in constraints
+        if all(i in old_to_new for i in atoms)
+    ]
+    manager.constraints_3d = kept
+    return len(constraints) - len(kept)
+
+
+def constraints_note(dropped):
+    """Text for the status message about dropped constraints."""
+    return f" {dropped} 3D constraint(s) on deleted atoms removed." if dropped else ""
+
+
+def numbers_after_removal(num_atoms, removed):
+    """{old index: new index} of the atoms left when *removed* are deleted."""
+    gone = set(removed)
+    left = [i for i in range(num_atoms) if i not in gone]
+    return {old: new for new, old in enumerate(left)}
+
+
+# Atomic numbers of the non-metals and metalloids
+_NON_METALS = frozenset(
+    (1, 2, *range(5, 11), *range(14, 19), *range(32, 37), *range(51, 55), 85, 86)
+)
+
+
+def valence_without_metals(atom):
+    """Sum of bond orders, without the bonds to metals.
+
+    The O of coordinated water has a metal-oxygen bond besides its two O-H
+    bonds; counted as valence, it made one H look like one too many.
+    """
+    total = sum(
+        bond.GetBondTypeAsDouble()
+        for bond in atom.GetBonds()
+        if bond.GetOtherAtom(atom).GetAtomicNum() in _NON_METALS
+        or atom.GetAtomicNum() not in _NON_METALS
+    )
+    return round(total)
+
+
+def displayed_symbol(atom):
+    """Label of an atom in the table: its stored label, or the element symbol."""
+    for name in ("custom_symbol", "dummyLabel"):
+        if atom.HasProp(name):
+            return atom.GetProp(name)
+    # The host keeps the label of a ghost row ("Bq", "H:") in this property.
+    if atom.GetSymbol() == "*" and atom.HasProp("xyz_original_symbol"):
+        return atom.GetProp("xyz_original_symbol")
+    return atom.GetSymbol()
+
+
+def update_stored_charge(new_mol, old_mol):
+    """Change the total charge of a loaded XYZ by the charge that came or went.
+
+    The formal charges alone can miss it: they are all 0 if the file was loaded
+    without bond orders.
+    """
+    if new_mol.HasProp("_xyz_charge"):
+        change = Chem.GetFormalCharge(new_mol) - Chem.GetFormalCharge(old_mol)
+        new_mol.SetIntProp("_xyz_charge", new_mol.GetIntProp("_xyz_charge") + change)
+
+
 # Added to the status message when sanitize_or_clear_aromaticity had to fall back.
 _CHECK_BONDING = " RDKit does not accept the bonding: check bonds and hydrogens."
 
@@ -670,14 +744,7 @@ class XYZEditorWindow(QWidget):
             pos = conf.GetAtomPosition(idx)
 
             # Atomic Symbol handling
-            symbol = atom.GetSymbol()
-
-            # Check for custom label property first (our new standard)
-            if atom.HasProp("custom_symbol"):
-                symbol = atom.GetProp("custom_symbol")
-            # Fallback to dummyLabel if custom_symbol missing (legacy/other plugins)
-            elif atom.HasProp("dummyLabel"):
-                symbol = atom.GetProp("dummyLabel")
+            symbol = displayed_symbol(atom)
 
             # Note: We no longer map '*' to 'X' here to allow asterisks as requested.
             # RDKit dummy atoms default to '*' symbol.
@@ -790,8 +857,9 @@ class XYZEditorWindow(QWidget):
                 atom.SetNoImplicit(src.GetNoImplicit())
                 atom.SetIsAromatic(src.GetIsAromatic())
                 atom.SetNumRadicalElectrons(src.GetNumRadicalElectrons())
-                if src.HasProp("custom_symbol"):
-                    atom.SetProp("custom_symbol", src.GetProp("custom_symbol"))
+                for name in ("custom_symbol", "dummyLabel", "xyz_original_symbol"):
+                    if src.HasProp(name):
+                        atom.SetProp(name, src.GetProp(name))
                 mapping[idx] = rw.AddAtom(atom)
 
             conf = rw.GetConformer()
@@ -808,6 +876,7 @@ class XYZEditorWindow(QWidget):
                     rw.AddBond(mapping[b], mapping[e], bond.GetBondType())
 
             clean = sanitize_or_clear_aromaticity(rw)
+            update_stored_charge(rw, mol)
 
             self.context.current_molecule = rw.GetMol()
             self.context.push_undo_checkpoint()
@@ -851,7 +920,7 @@ class XYZEditorWindow(QWidget):
                 continue
             if num in (7, 8, 15, 16):
                 allowed += atom.GetFormalCharge()
-            valence = round(sum(b.GetBondTypeAsDouble() for b in atom.GetBonds()))
+            valence = valence_without_metals(atom)
             excess = valence - allowed
             if excess <= 0:
                 continue
@@ -912,6 +981,9 @@ class XYZEditorWindow(QWidget):
                 self.context.show_status_message("Hydrogens are already consistent.")
                 return
 
+            dropped = renumber_constraints(
+                self.context, numbers_after_removal(mol.GetNumAtoms(), removed)
+            )
             self.context.current_molecule = new_mol
             self.context.push_undo_checkpoint()
             self.last_seen_signature = self.get_mol_signature(
@@ -925,6 +997,7 @@ class XYZEditorWindow(QWidget):
             self.load_molecule()
             self.context.show_status_message(
                 f"Hydrogens adjusted: +{max(added, 0)}, -{len(removed)}."
+                + constraints_note(dropped)
                 + ("" if clean else _CHECK_BONDING)
             )
         except Exception as e:
@@ -1161,11 +1234,17 @@ class XYZEditorWindow(QWidget):
                     if old_idx < 0 or old_idx >= mol.GetNumAtoms():
                         raise ValueError('Atom indices changed; reload the molecule.')
                     original = Chem.Atom(mol.GetAtomWithIdx(old_idx))
-                    original.SetAtomicNum(atom.GetAtomicNum())
-                    if atom.HasProp('custom_symbol'):
-                        original.SetProp('custom_symbol', atom.GetProp('custom_symbol'))
-                    elif original.HasProp('custom_symbol'):
-                        original.ClearProp('custom_symbol')
+                    if symbol == displayed_symbol(original):
+                        # Label not edited: "H:" of a ghost row stays a ghost
+                        if symbol != original.GetSymbol():
+                            original.SetProp('custom_symbol', symbol)
+                    else:
+                        original.SetAtomicNum(atom.GetAtomicNum())
+                        for name in ('custom_symbol', 'dummyLabel', 'xyz_original_symbol'):
+                            if original.HasProp(name):
+                                original.ClearProp(name)
+                        if atom.HasProp('custom_symbol'):
+                            original.SetProp('custom_symbol', symbol)
                     atom = original
                 new_idx = new_rw_mol.AddAtom(atom)
                 atom_coords.append(Point3D(x, y, z))
@@ -1183,6 +1262,7 @@ class XYZEditorWindow(QWidget):
 
             # Re-add bonds if they exist between surviving atoms
             if mol:
+                stereo_bonds = []
                 for bond in mol.GetBonds():
                     b = bond.GetBeginAtomIdx()
                     e = bond.GetEndAtomIdx()
@@ -1197,8 +1277,12 @@ class XYZEditorWindow(QWidget):
                         restored.SetBondDir(bond.GetBondDir())
                         stereo_atoms = list(bond.GetStereoAtoms())
                         if len(stereo_atoms) == 2 and all(i in old_to_new_map for i in stereo_atoms):
-                            restored.SetStereoAtoms(*(old_to_new_map[i] for i in stereo_atoms))
-                            restored.SetStereo(bond.GetStereo())
+                            stereo_bonds.append((restored.GetIdx(), stereo_atoms, bond.GetStereo()))
+                # Only now: RDKit wants the bonds to both stereo atoms to exist
+                for bond_idx, stereo_atoms, stereo in stereo_bonds:
+                    restored = new_rw_mol.GetBondWithIdx(bond_idx)
+                    restored.SetStereoAtoms(*(old_to_new_map[i] for i in stereo_atoms))
+                    restored.SetStereo(stereo)
 
             # Add Conformer
             new_rw_mol.AddConformer(conf)
@@ -1206,6 +1290,10 @@ class XYZEditorWindow(QWidget):
             # Commit changes
             # self.mw.edit_actions_manager.push_undo_state()  # MOVED TO START
             clean = sanitize_or_clear_aromaticity(new_rw_mol)
+            dropped = 0
+            if mol and (len(old_to_new_map), table_rows) != (mol.GetNumAtoms(),) * 2:
+                update_stored_charge(new_rw_mol, mol)
+                dropped = renumber_constraints(self.context, old_to_new_map)
             self.context.current_molecule = new_rw_mol.GetMol()
             self.context.push_undo_checkpoint()
             self.last_seen_signature = self.get_mol_signature(
@@ -1223,7 +1311,9 @@ class XYZEditorWindow(QWidget):
             self.load_molecule()
 
             self.context.show_status_message(
-                "XYZ changes applied." + ("" if clean else _CHECK_BONDING)
+                "XYZ changes applied."
+                + constraints_note(dropped)
+                + ("" if clean else _CHECK_BONDING)
             )
 
         except Exception as e:

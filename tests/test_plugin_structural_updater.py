@@ -291,6 +291,17 @@ class TestUpdaterTriggerDispatch:
         orig.assert_called_once()
         inst.apply_changes_to_3d.assert_not_called()
 
+    def test_mode_of_the_right_click_menu_bypasses_plugin(self):
+        """Regression: host 5.x keeps the chosen mode in the compute manager."""
+        mod = self._mod()
+        orig = MagicMock()
+        mod._ORIGINAL_METHODS["trigger_conversion"] = orig
+        inst = _updater_instance(mod, enabled=True, apply_mode=True)
+        inst.mw.compute_manager._pending_conversion_mode = "direct"
+        inst.new_trigger_conversion()
+        orig.assert_called_once()
+        inst.apply_changes_to_3d.assert_not_called()
+
     def test_force_full_conversion_resets_apply_mode(self):
         mod = self._mod()
         orig = MagicMock()
@@ -533,6 +544,9 @@ class RMol:
 
     def GetNumAtoms(self):
         return len(self._atoms)
+
+    def GetBonds(self):
+        return []
 
     def GetConformer(self):
         if self._conf_raises:
@@ -792,3 +806,105 @@ class TestRepeatedApplyKeepsAtomIds:
         assert sorted(got) == [0, 1, 2, 3, 4]
         for oid in got:
             assert got[oid] == pytest.approx(before[oid], abs=1e-3)
+
+
+class TestApplyChecksTheResult:
+    """Real RDKit: what the kept 3D positions cannot show needs a conversion."""
+
+    @staticmethod
+    def _drawn(chem, smiles):
+        mol = chem.MolFromSmiles(smiles)
+        for atom in mol.GetAtoms():
+            atom.SetIntProp("_original_atom_id", atom.GetAtomMapNum())
+            atom.SetAtomMapNum(0)
+        chem.AssignStereochemistry(mol, cleanIt=True, force=True)
+        return mol
+
+    def _apply(self, old_smiles, new_smiles, constraints=()):
+        chem = pytest.importorskip("rdkit.Chem")
+        all_chem = pytest.importorskip("rdkit.Chem.AllChem")
+        with mock_optional_imports():
+            mod = load_plugin(STRUCTURAL_PATH)
+        mod.Chem, mod.AllChem = chem, all_chem
+        old = chem.AddHs(self._drawn(chem, old_smiles))
+        assert all_chem.EmbedMolecule(old, randomSeed=7) == 0
+        all_chem.MMFFOptimizeMolecule(old)
+
+        inst = object.__new__(mod.StructuralUpdaterPlugin)
+        inst.context = MagicMock()
+        inst.context.current_molecule = old
+        inst.force_full_conversion = MagicMock()
+        inst.mw = MagicMock()
+        inst.context.get_main_window.return_value = inst.mw
+        inst.mw.edit_3d_manager.constraints_3d = list(constraints)
+        inst.mw.state_manager.data.to_rdkit_mol.return_value = self._drawn(
+            chem, new_smiles
+        )
+        inst.apply_changes_to_3d()
+        if inst.force_full_conversion.called:
+            inst.mw.compute_manager.on_calculation_finished.assert_not_called()
+            return inst, None
+        done = inst.mw.compute_manager.on_calculation_finished
+        return inst, done.call_args[0][0]
+
+    @pytest.mark.parametrize(
+        "old, new",
+        [
+            (
+                "[CH3:1][C@H:2]([OH:3])[CH2:4][CH3:5]",
+                "[CH3:1][C@@H:2]([OH:3])[CH2:4][CH2:5][CH3:6]",
+            ),
+            (
+                "[CH3:1]/[CH:2]=[CH:3]/[CH2:4][CH3:5]",
+                "[CH3:1]/[CH:2]=[CH:3]\\[CH2:4][CH2:5][OH:6]",
+            ),
+        ],
+    )
+    def test_changed_stereo_gets_a_full_conversion(self, old, new):
+        """Regression: with another edit in the same Apply the old isomer stayed."""
+        assert self._apply(old, new)[1] is None
+
+    @pytest.mark.parametrize(
+        "old, new",
+        [
+            (
+                "[CH3:1][C@H:2]([OH:3])[CH2:4][CH3:5]",
+                "[CH3:1][C@H:2]([OH:3])[CH2:4][CH2:5][CH3:6]",
+            ),
+            (
+                "[CH3:1]/[CH:2]=[CH:3]/[CH2:4][CH3:5]",
+                "[CH3:1]/[CH:2]=[CH:3]/[CH2:4][CH2:5][OH:6]",
+            ),
+        ],
+    )
+    def test_unchanged_stereo_is_applied(self, old, new):
+        assert self._apply(old, new)[1] is not None
+
+    def test_ring_closure_between_existing_atoms_is_closed(self):
+        """Regression: the drawn bond stayed several angstrom long."""
+        _inst, mol = self._apply(
+            "[CH3:1][CH2:2][CH2:3][CH2:4][CH2:5][CH3:6]",
+            "[CH2:1]1[CH2:2][CH2:3][CH2:4][CH2:5][CH2:6]1",
+        )
+        if mol is not None:  # else the full conversion closes it
+            conf = mol.GetConformer()
+            for bond in mol.GetBonds():
+                length = conf.GetAtomPosition(bond.GetBeginAtomIdx()).Distance(
+                    conf.GetAtomPosition(bond.GetEndAtomIdx())
+                )
+                assert length < 1.7
+
+    def test_constraints_follow_the_new_numbers(self):
+        """Regression: hydrogens are renumbered when a heavy atom is added."""
+        inst, mol = self._apply(
+            "[CH3:1][CH2:2][CH2:3][CH2:4][OH:5]",
+            "[CH3:2][CH2:3][CH2:4][OH:5]",
+            [["Distance", [1, 4], 3.0], ["Distance", [0, 1], 1.5], ["Angle", [2, 3, 4], 109.0]],
+        )
+        assert mol is not None
+        assert inst.mw.edit_3d_manager.constraints_3d == [
+            ["Distance", [0, 3], 3.0],
+            ["Angle", [1, 2, 3], 109.0],
+        ]
+        message = inst.context.show_status_message.call_args[0][0]
+        assert message.startswith("Applied") and "1 3D constraint(s)" in message

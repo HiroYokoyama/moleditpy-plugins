@@ -39,6 +39,7 @@ try:
 except ImportError:
     Point3D = None
 import copy
+import itertools
 import logging
 
 PLUGIN_NAME = "Molecule Comparator"
@@ -95,9 +96,35 @@ def mcs_coverage_text(entry):
     text = f"{matched}/{total}"
     if entry.get("loose"):
         text += " (loose)"
+    if entry.get("limited"):
+        text += " (search limit: RMSD may be too high)"
     if matched < MIN_MCS_COVERAGE * total:
         text += " ⚠"
     return text
+
+
+# GetSubstructMatches stops at this many matches by default.
+MAX_SUBSTRUCT_MATCHES = 1000
+
+
+def pair_hydrogens(probe_xyz, ref_xyz, count):
+    """The *count* probe-reference pairs with the smallest sum of squares.
+
+    Takes the hydrogens of one heavy atom as [(index, (x, y, z)), ...].
+    """
+    if len(probe_xyz) < count or len(ref_xyz) < count:
+        return None
+    best = None
+    for probes in itertools.combinations(probe_xyz, count):
+        for refs in itertools.permutations(ref_xyz, count):
+            cost = sum(
+                (a - b) ** 2
+                for (_p, p_pos), (_r, r_pos) in zip(probes, refs)
+                for a, b in zip(p_pos, r_pos)
+            )
+            if best is None or cost < best[0]:
+                best = (cost, [(p, r) for (p, _), (r, _) in zip(probes, refs)])
+    return best[1]
 
 
 class AlignmentWorker(QThread):
@@ -120,6 +147,103 @@ class AlignmentWorker(QThread):
         # ★追加: 組み合わせ計算の上限回数（これを超えたら打ち切る）
         self.MAX_COMBINATIONS = 100000
 
+    def _fit_heavy_atoms_first(self, patt, ref, probe, ref_match, step, total_steps):
+        """Best fit when there are too many hydrogen permutations to try them all.
+
+        Every heavy-atom mapping is fitted on its own; its hydrogens are then
+        paired by distance and the fit is repeated until the pairs stay the same.
+        Returns (atom_map, rms, limited), or None if this does not apply.
+        """
+        hydrogens = {
+            i
+            for i, atom_idx in enumerate(ref_match)
+            if ref.GetAtomWithIdx(atom_idx).GetAtomicNum() == 1
+        }
+        if not hydrogens or len(hydrogens) == len(ref_match):
+            return None
+        heavy = [i for i in range(len(ref_match)) if i not in hydrogens]
+        h_count = dict.fromkeys(heavy, 0)
+        for i in hydrogens:
+            parents = [n.GetIdx() for n in patt.GetAtomWithIdx(i).GetNeighbors()]
+            if len(parents) != 1 or parents[0] not in h_count:
+                return None
+            h_count[parents[0]] += 1
+
+        heavy_patt = Chem.RWMol(patt)
+        for i in sorted(hydrogens, reverse=True):
+            heavy_patt.RemoveAtom(i)
+        limit = self.MAX_COMBINATIONS
+        ref_matches = ref.GetSubstructMatches(
+            heavy_patt, uniquify=False, maxMatches=limit
+        )
+        probe_matches = probe.GetSubstructMatches(
+            heavy_patt, uniquify=False, maxMatches=limit
+        )
+        limited = len(ref_matches) >= limit or len(probe_matches) >= limit
+
+        probe_fit = copy.deepcopy(probe)
+        probe_conf = probe_fit.GetConformer()
+        ref_xyz = ref.GetConformer().GetPositions()
+
+        def hydrogens_of(mol, xyz, idx):
+            return [
+                (n.GetIdx(), tuple(xyz[n.GetIdx()]))
+                for n in mol.GetAtomWithIdx(idx).GetNeighbors()
+                if n.GetAtomicNum() == 1
+            ]
+
+        def fit(heavy_map):
+            rms = AllChem.AlignMol(probe_fit, ref, atomMap=heavy_map, reflect=False)
+            full_map = None
+            for _ in range(20):
+                xyz = probe_conf.GetPositions()
+                new_map = list(heavy_map)
+                for (p, r), i in zip(heavy_map, heavy):
+                    if not h_count[i]:
+                        continue
+                    pairs = pair_hydrogens(
+                        hydrogens_of(probe_fit, xyz, p),
+                        hydrogens_of(ref, ref_xyz, r),
+                        h_count[i],
+                    )
+                    if pairs is None:
+                        return None, None
+                    new_map.extend(pairs)
+                if new_map == full_map:
+                    break
+                full_map = new_map
+                rms = AllChem.AlignMol(probe_fit, ref, atomMap=full_map, reflect=False)
+            return full_map, rms
+
+        best_map, best_rms = None, float("inf")
+        seen = set()
+        for count, (ref_heavy, probe_heavy) in enumerate(
+            itertools.product(ref_matches, probe_matches)
+        ):
+            if self.isInterruptionRequested():
+                break
+            if count >= 20 * limit or len(seen) >= limit:
+                limited = True
+                break
+            # A symmetric molecule gives the same pairs once per permutation
+            key = frozenset(zip(probe_heavy, ref_heavy))
+            if key in seen:
+                continue
+            seen.add(key)
+            if len(seen) % 50 == 0:
+                self.progress.emit(
+                    step, total_steps, f"Aligning molecule: {len(seen)} mappings tried"
+                )
+            try:
+                full_map, rms = fit(list(zip(probe_heavy, ref_heavy)))
+            except RuntimeError:
+                continue
+            if full_map is not None and rms < best_rms:
+                best_map, best_rms = full_map, rms
+        if best_map is None:
+            return None
+        return best_map, best_rms, limited
+
     def run(self):
         results = []
         total_steps = len(self.targets)
@@ -127,7 +251,13 @@ class AlignmentWorker(QThread):
         try:
             # Pre-calculation for Reference
             if self.ignore_hs and self.method == "Substructure (MCS)":
-                ref_calc = Chem.RemoveAllHs(self.ref_work)
+                try:
+                    ref_calc = Chem.RemoveAllHs(self.ref_work)
+                except (RuntimeError, ValueError) as exc:
+                    raise ValueError(
+                        "RDKit cannot remove the hydrogens of the reference "
+                        f"molecule: {exc}"
+                    ) from exc
             else:
                 ref_calc = self.ref_work
 
@@ -140,10 +270,22 @@ class AlignmentWorker(QThread):
                 probe_work = copy.deepcopy(probe_mol)
 
                 result_entry = {"index": orig_idx, "mol": probe_work, "rms": -1.0}
+                result_entry["method"] = self.method
 
                 # Pre-calc for Probe
                 if self.ignore_hs and self.method == "Substructure (MCS)":
-                    probe_calc = Chem.RemoveAllHs(probe_work)
+                    try:
+                        probe_calc = Chem.RemoveAllHs(probe_work)
+                    except (RuntimeError, ValueError) as exc:
+                        # Only this molecule shows N/A, the others are aligned
+                        logging.warning(
+                            "Molecule Comparator: hydrogens of molecule %s not removed: %s",
+                            orig_idx + 1,
+                            exc,
+                        )
+                        result_entry["error"] = str(exc)
+                        results.append(result_entry)
+                        continue
                 else:
                     probe_calc = probe_work
 
@@ -164,7 +306,15 @@ class AlignmentWorker(QThread):
                             if a.GetAtomicNum() != 1
                         ]
 
-                        if len(probe_heavy) == len(ref_heavy):
+                        if [
+                            a.GetAtomicNum()
+                            for a in probe_work.GetAtoms()
+                            if a.GetAtomicNum() != 1
+                        ] == [
+                            a.GetAtomicNum()
+                            for a in self.ref_work.GetAtoms()
+                            if a.GetAtomicNum() != 1
+                        ]:
                             atom_map = list(zip(probe_heavy, ref_heavy))
                             try:
                                 rms = AllChem.AlignMol(
@@ -180,7 +330,9 @@ class AlignmentWorker(QThread):
                                     "[molecule_comparator.py:87] silenced: %s", _e
                                 )
                     else:
-                        if probe_work.GetNumAtoms() == self.ref_work.GetNumAtoms():
+                        if [a.GetAtomicNum() for a in probe_work.GetAtoms()] == [
+                            a.GetAtomicNum() for a in self.ref_work.GetAtoms()
+                        ]:
                             atom_map = [(k, k) for k in range(probe_work.GetNumAtoms())]
                             try:
                                 rms = AllChem.AlignMol(
@@ -243,6 +395,36 @@ class AlignmentWorker(QThread):
 
                         if ref_matches and probe_matches:
                             total_combos = len(ref_matches) * len(probe_matches)
+
+                            if (
+                                max(len(ref_matches), len(probe_matches))
+                                >= MAX_SUBSTRUCT_MATCHES
+                                or total_combos > self.MAX_COMBINATIONS
+                            ):
+                                result_entry["limited"] = True
+                                fitted = (
+                                    None
+                                    if self.ignore_hs
+                                    else self._fit_heavy_atoms_first(
+                                        patt,
+                                        ref_calc,
+                                        probe_calc,
+                                        ref_matches[0],
+                                        i,
+                                        total_steps,
+                                    )
+                                )
+                                if fitted is not None:
+                                    atom_map, rms, result_entry["limited"] = fitted
+                                    AllChem.AlignMol(
+                                        probe_work,
+                                        ref_calc,
+                                        atomMap=atom_map,
+                                        reflect=False,
+                                    )
+                                    result_entry["rms"] = rms
+                                    results.append(result_entry)
+                                    continue
 
                             # ★ユーザーへの警告: 組み合わせが多すぎる場合
                             if total_combos > self.MAX_COMBINATIONS:
@@ -492,9 +674,9 @@ def mol_from_xyz_text(text, host=None):
 
 
 def has_3d_coords(mol):
-    """True when the molecule carries a conformer to overlay."""
+    """True when the molecule carries a 3D conformer to overlay, not a flat drawing."""
     try:
-        return mol.GetNumConformers() > 0
+        return mol.GetNumConformers() > 0 and bool(mol.GetConformer().Is3D())
     except (AttributeError, RuntimeError, TypeError):
         return False
 
@@ -828,7 +1010,10 @@ class MoleculeComparator(QWidget):
         self.add_molecules_from_paths(file_paths)
 
     def _read_molecules(self, file_path):
-        """Return [(name, mol), ...] read from one file; empty if none loaded."""
+        """Return [(name, mol), ...] read from one file; empty if none loaded.
+
+        An SDF record that RDKit cannot read is returned with None as molecule.
+        """
         ext = os.path.splitext(file_path)[1].lower()
         base = os.path.basename(file_path)
 
@@ -838,6 +1023,7 @@ class MoleculeComparator(QWidget):
             records = []
             for index, mol in enumerate(Chem.SDMolSupplier(file_path, removeHs=False)):
                 if mol is None:
+                    records.append((f"{base} #{index + 1}", None))
                     continue
                 name = mol.GetProp("_Name") if mol.HasProp("_Name") else ""
                 records.append((name.strip() or f"{base} #{index + 1}", mol))
@@ -883,6 +1069,16 @@ class MoleculeComparator(QWidget):
                 problems.append(f"{os.path.basename(file_path)}: {exc}")
                 continue
 
+            unreadable = [name for name, mol in records if mol is None]
+            if unreadable and len(unreadable) < len(records):
+                shown = ", ".join(unreadable[:5])
+                problems.append(
+                    f"{os.path.basename(file_path)}: {len(unreadable)} of "
+                    f"{len(records)} records could not be read ({shown}"
+                    + (", ...)" if len(unreadable) > 5 else ")")
+                )
+            records = [(name, mol) for name, mol in records if mol is not None]
+
             if not records:
                 problems.append(
                     f"{os.path.basename(file_path)}: no molecule could be read"
@@ -898,7 +1094,9 @@ class MoleculeComparator(QWidget):
                 if not has_3d_coords(mol):
                     # Everything here works on coordinates, so a molecule with
                     # no conformer would silently pile up on the origin.
-                    problems.append(f"{name}: no 3D coordinates to overlay")
+                    problems.append(
+                        f"{name}: no 3D coordinates to overlay (flat 2D structure?)"
+                    )
                     continue
 
                 self.molecules.append(
@@ -938,6 +1136,7 @@ class MoleculeComparator(QWidget):
         # Move selected to top
         item = self.molecules.pop(row)
         self.molecules.insert(0, item)
+        self._clear_results()
         self.update_list()
         self.update_visualization()
         self.update_wireframe_lighting()
@@ -980,6 +1179,8 @@ class MoleculeComparator(QWidget):
         row = self.mol_list.currentRow()
         if row >= 0:
             self.molecules.pop(row)
+            if row == 0:
+                self._clear_results()
             if not self.molecules and hasattr(
                 getattr(self.mw, "view_3d_manager", None), "_plugin_color_overrides"
             ):
@@ -990,7 +1191,15 @@ class MoleculeComparator(QWidget):
             self.update_wireframe_lighting()
             self.reset_view()
 
+    def _clear_results(self):
+        """Forget every RMSD: they were relative to another reference."""
+        for entry in self.molecules:
+            entry["rms"] = None
+            for key in ("matched", "of", "loose", "limited"):
+                entry[key] = None
+
     def update_list(self):
+        self.update_results_table()
         self.mol_list.clear()
         for i, entry in enumerate(self.molecules):
             ref_mark = " (Ref)" if i == 0 else ""
@@ -1164,7 +1373,7 @@ class MoleculeComparator(QWidget):
             if idx < len(self.molecules):
                 self.molecules[idx]["mol"] = res["mol"]
                 self.molecules[idx]["rms"] = res["rms"]
-                for key in ("matched", "of", "loose"):
+                for key in ("matched", "of", "loose", "limited"):
                     self.molecules[idx][key] = res.get(key)
 
         # self.progress_dialog.display() # Ensure events processed
@@ -1182,7 +1391,19 @@ class MoleculeComparator(QWidget):
         if fallbacks:
             message += f" ({fallbacks} matched by atom order: no bonds to compare)"
         if success_count < len(results):
-            message += " — unmatched molecules show N/A; try the Atom IDs method"
+            if any(r.get("method") == "Atom IDs" for r in results):
+                message += (
+                    " — N/A: other atoms or another atom order than the reference; "
+                    "try the Substructure (MCS) method"
+                )
+            else:
+                message += " — unmatched molecules show N/A; try the Atom IDs method"
+        failed = sum(1 for r in results if r.get("error"))
+        if failed:
+            message += f"; RDKit could not process {failed}"
+        limited = sum(1 for r in results if r.get("limited"))
+        if limited:
+            message += f"; search limit reached for {limited}, RMSD may be too high"
         loose = sum(1 for r in results if r.get("loose"))
         if loose:
             message += f"; {loose} matched ignoring valence/bond order"

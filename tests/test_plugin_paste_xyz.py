@@ -43,11 +43,53 @@ class TestPasteXYZParser:
         assert len(atoms) == 1
         assert atoms[0][0] == "H"
 
-    def test_non_float_coords_skipped(self):
-        xyz = "C abc 0.0 0.0\nH 1.0 0.0 0.0"
-        atoms = _parse(xyz)
-        assert len(atoms) == 1
-        assert atoms[0][0] == "H"
+    def test_atom_row_with_unreadable_number_is_an_error(self):
+        """Regression: such rows were skipped, so atoms went missing."""
+        with pytest.raises(ValueError, match="Line 2"):
+            _parse("H 1.0 0.0 0.0\nC abc 0.0 0.0")
+
+    @pytest.mark.parametrize(
+        "row", ["C 0.000-1.234 2.000 0.100", "C 0.000 1.234-2.000", "Cl1 1.0 l.5 O.0"]
+    )
+    def test_glued_or_misread_numbers_name_the_file_line(self, row):
+        with pytest.raises(ValueError, match="Line 4"):
+            _parse("2\ntitle\nH 1.0 0.0 0.0\n" + row)
+
+    @pytest.mark.parametrize("minus", ["\u2212", "\u2013", "-"])
+    def test_typeset_minus_signs(self, minus):
+        """Regression: every row with a negative number was dropped."""
+        assert _parse(f"C {minus}1.5 0.0 {minus}0.25") == [("C", -1.5, 0.0, -0.25)]
+
+    def test_fortran_exponents(self):
+        assert _parse("C 1.5D+00 -2.5d-01 0.0D0") == [("C", 1.5, -0.25, 0.0)]
+
+    @pytest.mark.parametrize(
+        "row",
+        [
+            "In 2024 we optimized it",
+            "Cartesian coordinates of 1.5 A",
+            "I = 3.5 and more",
+            "Energy -76.4 hartree 0.0",
+        ],
+    )
+    def test_prose_is_still_skipped(self, row):
+        assert _parse(row + "\nH 1.0 0.0 0.0") == [("H", 1.0, 0.0, 0.0)]
+
+    def test_ghost_rows_are_read(self):
+        assert [a[0] for a in _parse("Bq 0 0 0\nX 1 0 0\nH: 2 0 0\nXx : 3 0 0\n* 4 0 0")] == [
+            "Bq", "X", "H:", "Xx:", "*",
+        ]
+
+    @pytest.mark.parametrize(
+        "label, symbol",
+        [
+            ("CL", "Cl"), ("br", "Br"), ("FE", "Fe"), ("C1", "C"), ("Fe2", "Fe"),
+            ("h12", "H"), ("Bq", "*"), ("X", "*"), ("H:", "*"), ("CB", "*"),
+        ],
+    )
+    def test_element_of_a_label(self, label, symbol):
+        """Regression: "CL" or "Bq" made the whole paste fail."""
+        assert PASTE_XYZ_MOD._element_symbol(label) == symbol
 
     def test_non_alpha_symbol_skipped(self):
         xyz = "1 0.0 0.0 0.0\nH 1.0 0.0 0.0"
@@ -218,6 +260,8 @@ class TestRunPluginCancelKeepsCanvas:
                 "QMessageBox": MagicMock(),
                 "PasteXYZDialog": MagicMock(return_value=dialog),
                 "parse_xyz_lines": lambda text: [("C", 0.0, 0.0, 0.0)],
+                "declared_atom_count": lambda text: None,
+                "_element_symbol": lambda label: label,
                 "_build_rwmol": MagicMock(),
                 "_resolve_mol_with_charge": MagicMock(return_value=resolved_mol),
                 "_host_setting": PASTE_XYZ_MOD._host_setting,
@@ -239,6 +283,8 @@ class TestRunPluginCancelKeepsCanvas:
         ctx = self._run(resolved_mol=mol)
         ctx.clear_canvas.assert_called_once_with(push_to_undo=False)
         assert ctx.current_molecule is mol
+        # those of the previous molecule
+        assert ctx.get_main_window().edit_3d_manager.constraints_3d == []
         ctx.push_undo_checkpoint.assert_called_once()
 
 
