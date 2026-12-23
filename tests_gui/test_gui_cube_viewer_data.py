@@ -390,6 +390,16 @@ def test_a_second_cube_asks_nothing_and_still_returns_to_the_work(host):
     assert host.mw.init_manager.current_file_path == "work.pmeprj"
 
 
+def test_a_cube_opens_again_after_the_viewer_was_closed(host):
+    from PySide6.QtCore import QCoreApplication, QEvent
+
+    host.mod.open_cube_viewer(host.ctx, host.cube)
+    _viewers(host.mod, host.mw)[0].close_plugin()
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    assert host.mod.open_cube_viewer(host.ctx, host.cube) is True
+    assert host.mw.state_manager.check_unsaved_changes.call_count == 2
+
+
 def test_file_opener_reports_what_it_did(host):
     context = MagicMock(wraps=host.ctx)
     context.plotter = host.mw.plotter

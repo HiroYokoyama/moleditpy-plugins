@@ -2339,7 +2339,16 @@ def _open_viewer_docks(context, main_window):
             docks.append(dock)
     # A viewer already shutting down has removed its dock and is only
     # waiting for deleteLater(); closing it again would clear the plotter.
-    return [d for d in docks if getattr(d.widget(), "_closing", False) is not True]
+    # One that is gone completely can still be registered in the context.
+    live = []
+    for dock in docks:
+        try:
+            closing = getattr(dock.widget(), "_closing", False) is True
+        except RuntimeError:
+            continue
+        if not closing:
+            live.append(dock)
+    return live
 
 
 def open_cube_viewer(context, file_path):
