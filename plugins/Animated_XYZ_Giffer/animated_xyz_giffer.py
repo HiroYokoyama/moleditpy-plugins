@@ -81,6 +81,21 @@ def element_symbol(label):
     return letters if letters in ELEMENT_SYMBOLS else "*"
 
 
+def decode_text(raw):
+    """Text of an XYZ file, trying the encodings the host tries for one."""
+    for encoding in ("utf-8-sig", "euc_jp", "cp932", "cp1252"):
+        try:
+            return raw.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+    return raw.decode("utf-8", errors="replace")
+
+
+def gif_frame_duration(fps):
+    """Frame time in ms for *fps*; GIF stores it in steps of 10 ms."""
+    return max(2, round(100 / fps)) * 10
+
+
 class AnimatedXYZPlayer(QDialog):
     def __init__(self, context):
         super().__init__(context.get_main_window())
@@ -178,13 +193,14 @@ class AnimatedXYZPlayer(QDialog):
         self.spin_charge = QSpinBox()
         self.spin_charge.setRange(-99, 99)
         self.spin_charge.setToolTip(
-            "Total charge of the structure, used by Dynamic Bonds to find "
-            "double and aromatic bonds"
+            "Total charge of the structure, used to find double and aromatic bonds"
         )
         self.spin_charge.valueChanged.connect(self.schedule_update)
         fps_layout.addWidget(self.spin_charge)
         # (charge, symbols, bonds) of the last bond order search that failed
         self._failed_bond_orders = None
+        # Charge the fixed bonds (Dynamic Bonds off) were found for
+        self._fixed_bonds_charge = None
 
         # Dynamic Bonds & Loop
         self.chk_dynamic_bonds = QCheckBox("Dynamic Bonds")
@@ -193,7 +209,6 @@ class AnimatedXYZPlayer(QDialog):
         )
         self.chk_dynamic_bonds.setChecked(True)
         self.chk_dynamic_bonds.toggled.connect(self.schedule_update)
-        self.chk_dynamic_bonds.toggled.connect(self.spin_charge.setEnabled)
 
         self.chk_loop = QCheckBox("Loop Animation")
         self.chk_loop.setChecked(True)
@@ -242,6 +257,44 @@ class AnimatedXYZPlayer(QDialog):
             if fp.lower().endswith(".xyz") or fp.lower().endswith(".extxyz"):
                 self.load_from_path(fp)
 
+    def _confirm_replacing(self, file_path):
+        """Ask before frames take the place of a structure the user may still need.
+
+        The frames become the 3D structure of the open document. Saving that
+        document afterwards stores a frame in it.
+        """
+        current = self.context.current_molecule
+        if current is not None and current is getattr(self, "last_display_mol", None):
+            return True  # already a frame of this player
+        document = getattr(
+            getattr(self.mw, "init_manager", None), "current_file_path", None
+        )
+        unsaved = getattr(
+            getattr(self.mw, "state_manager", None), "has_unsaved_changes", False
+        )
+        if (
+            isinstance(document, str)
+            and document
+            and os.path.abspath(document) != os.path.abspath(file_path)
+        ):
+            reason = (
+                f"{os.path.basename(document)} is open in the main window. Saving it "
+                "while a frame is shown stores the frame as its 3D structure."
+            )
+        elif unsaved is True:
+            reason = "The main window has unsaved changes."
+        else:
+            return True
+        answer = QMessageBox.question(
+            self,
+            PLUGIN_NAME,
+            f"{reason}\n\nThe player replaces the 3D structure of the main window "
+            "with the frames of the XYZ file. Continue?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        return answer == QMessageBox.StandardButton.Yes
+
     def load_from_path(self, file_path):
         """
         Loads the animated XYZ from the given file path.
@@ -251,6 +304,8 @@ class AnimatedXYZPlayer(QDialog):
             frames = self.parse_multi_frame_xyz(file_path)
             if not frames:
                 QMessageBox.warning(self, "Error", "No valid frames found in XYZ file.")
+                return
+            if not self._confirm_replacing(file_path):
                 return
 
             self.frames = frames
@@ -298,7 +353,7 @@ class AnimatedXYZPlayer(QDialog):
             raw = f.read(limit + 1)
         if len(raw) > limit:
             raise ValueError("XYZ trajectory exceeds the 256 MiB loading limit")
-        lines = raw.decode("utf-8-sig").splitlines()
+        lines = decode_text(raw).splitlines()
 
         i = 0
         n_lines = len(lines)
@@ -381,6 +436,7 @@ class AnimatedXYZPlayer(QDialog):
             return
 
         self._frame_mol_cache = {}
+        self._fixed_bonds_charge = None
         self.base_mol = self._build_frame_mol(self.frames[0])
         self.original_topology = Chem.Mol(self.base_mol)  # Store a copy
 
@@ -493,6 +549,35 @@ class AnimatedXYZPlayer(QDialog):
 
         return mol.GetMol()
 
+    def _build_fixed_mol(self, idx):
+        """Mol of frame *idx* with bond orders, or with distance bonds only."""
+        frame = self.frames[idx]
+        if rdDetermineBonds:
+            try:
+                mol = self._frame_atoms_mol(frame)
+                rdDetermineBonds.DetermineConnectivity(mol)
+                ordered = self._with_bond_orders(mol)
+                if ordered is not None:
+                    self._fixed_bonds_failed.discard(idx)
+                    return ordered
+            except Exception as e:  # noqa: BLE001 - distance bonds are drawn then
+                logging.warning("Fixed bond calculation failed: %s", e)
+            self._fixed_bonds_failed.add(idx)
+        mol = self._build_frame_mol(frame)
+        mol.SetIntProp("_xyz_charge", self.spin_charge.value())
+        return mol
+
+    def _update_fixed_bonds(self):
+        """Find the bonds of frame 0 again if the charge has changed."""
+        charge = self.spin_charge.value()
+        if charge == self._fixed_bonds_charge:
+            return
+        self._fixed_bonds_charge = charge
+        self._fixed_bonds_failed = set()
+        self._frame_mol_cache = {}
+        self.base_mol = self._build_fixed_mol(0)
+        self.original_topology = Chem.Mol(self.base_mol)
+
     def _frame_matches_base(self, frame):
         """True when the frame has the same atoms, in the same order, as frame 0.
 
@@ -508,7 +593,7 @@ class AnimatedXYZPlayer(QDialog):
         if cache is None:
             cache = self._frame_mol_cache = {}
         if idx not in cache:
-            cache[idx] = self._build_frame_mol(self.frames[idx])
+            cache[idx] = self._build_fixed_mol(idx)
         return cache[idx]
 
     def update_view(self):
@@ -540,6 +625,9 @@ class AnimatedXYZPlayer(QDialog):
                 # Update logic
                 if not self.frames or self.base_mol is None:
                     break
+
+                if not self.chk_dynamic_bonds.isChecked():
+                    self._update_fixed_bonds()
 
                 # Check for Dynamic Bonds restoration
                 if not self.chk_dynamic_bonds.isChecked() and self.original_topology:
@@ -600,6 +688,9 @@ class AnimatedXYZPlayer(QDialog):
                 elif not self._frame_matches_base(frame):
                     # Different structure (multi-image file): its own Mol
                     display_mol = self._get_frame_mol(self.current_frame_idx)
+                    bond_orders_failed = (
+                        self.current_frame_idx in self._fixed_bonds_failed
+                    )
                 else:
                     # Static / Pre-calculated topology restoration
                     if self.original_topology:
@@ -627,6 +718,7 @@ class AnimatedXYZPlayer(QDialog):
                         for idx, (x, y, z) in enumerate(coords):
                             conf.SetAtomPosition(idx, rdGeometry.Point3D(x, y, z))
                     display_mol = self.base_mol
+                    bond_orders_failed = 0 in self._fixed_bonds_failed
 
                 self.last_display_mol = display_mol
 
@@ -754,13 +846,18 @@ class AnimatedXYZPlayer(QDialog):
         form = QFormLayout(dialog)
 
         spin_fps = QSpinBox()
-        spin_fps.setRange(1, 60)
+        spin_fps.setRange(1, 50)
+        lbl_speed = QLabel()
+        spin_fps.valueChanged.connect(
+            lambda fps: lbl_speed.setText(f"{1000 / gif_frame_duration(fps):.1f} FPS")
+        )
         spin_fps.setValue(self.fps)
 
         chk_transparent = QCheckBox()
         chk_transparent.setChecked(True)
 
         form.addRow("FPS:", spin_fps)
+        form.addRow("Speed in the GIF:", lbl_speed)
         form.addRow("Transparent Background:", chk_transparent)
 
         chk_loop = QCheckBox()
@@ -794,6 +891,16 @@ class AnimatedXYZPlayer(QDialog):
 
         if not file_path.lower().endswith(".gif"):
             file_path += ".gif"
+            # The file dialog only asked about the name without the extension
+            if os.path.exists(file_path) and (
+                QMessageBox.question(
+                    self, "Save GIF", f"{file_path}\nalready exists. Replace it?"
+                )
+                != QMessageBox.StandardButton.Yes
+            ):
+                if was_playing:
+                    self.toggle_play()
+                return
 
         # Progress Dialog? Or just blocking cursor
         self.setCursor(Qt.CursorShape.WaitCursor)
@@ -825,7 +932,7 @@ class AnimatedXYZPlayer(QDialog):
             if images:
                 # Prepare images for GIF
                 gif_frames = []
-                duration_ms = int(1000 / target_fps)
+                duration_ms = gif_frame_duration(target_fps)
 
                 for img in images:
                     if use_transparent:
@@ -951,17 +1058,14 @@ class AnimatedXYZPlayer(QDialog):
         self.timer.stop()
         self._reload_timer.stop()
 
-        # Push to current_molecule
+        # The main window keeps the shown frame. If it holds something else by
+        # now (an optimized structure, another file), that stays untouched.
         try:
-            if (
-                getattr(self, "last_display_mol", None) is not None
-                and self.last_display_mol
-            ):
-                self.context.current_molecule = self.last_display_mol
-            elif getattr(self, "base_mol", None) is not None and self.base_mol:
-                self.context.current_molecule = self.base_mol
-
-            self.context.push_undo_checkpoint()
+            shown = getattr(self, "last_display_mol", None) or getattr(
+                self, "base_mol", None
+            )
+            if shown is not None and self.context.current_molecule is shown:
+                self.context.push_undo_checkpoint()
         except Exception as _e:  # noqa: BLE001 - closing must never raise
             logging.warning("[animated_xyz_giffer.py:653] silenced: %s", _e)
 
@@ -1026,6 +1130,11 @@ def initialize(context):
 def run_plugin(context):
     """Run the Animated XYZ Player (singleton)."""
     # Use context to manage the window as a singleton
+    player = context.get_window("main_panel")
+    if player is not None and player.isVisible():
+        player.raise_()
+        player.activateWindow()
+        return
     player = AnimatedXYZPlayer(context)
     context.register_window("main_panel", player)
     player.show()

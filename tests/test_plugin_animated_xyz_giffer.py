@@ -57,8 +57,16 @@ def _extract_method_as_fn(path: Path, class_name: str, method_name: str, extra_g
     return None
 
 
+with mock_optional_imports():
+    _giffer_mod = load_plugin(GIFFER_PATH)
+
 # Extract parse_multi_frame_xyz as a standalone function (self unused in body)
-_parse_xyz_raw = _extract_method_as_fn(GIFFER_PATH, "AnimatedXYZPlayer", "parse_multi_frame_xyz")
+_parse_xyz_raw = _extract_method_as_fn(
+    GIFFER_PATH,
+    "AnimatedXYZPlayer",
+    "parse_multi_frame_xyz",
+    extra_globals={"decode_text": _giffer_mod.decode_text},
+)
 
 
 def _parse_xyz(file_path: str):
@@ -75,6 +83,17 @@ class TestParseMultiFrameXYZ:
         assert frames[0]["symbols"] == ["H", "O"]
         assert frames[0]["comment"] == "water"
         assert len(frames[0]["coords"]) == 2
+
+    @pytest.mark.parametrize(
+        "comment, encoding",
+        [("構造最適化", "cp932"), ("最適化", "euc_jp"), ("libéré 1", "cp1252"), ("Å", "utf-8-sig")],
+    )
+    def test_comment_in_another_encoding(self, tmp_path, comment, encoding):
+        p = tmp_path / "enc.xyz"
+        p.write_bytes(f"1\n{comment}\nH 0 0 0\n".encode(encoding))
+        frames = _parse_xyz(str(p))
+        assert frames[0]["coords"] == [(0.0, 0.0, 0.0)]
+        assert frames[0]["comment"] == comment
 
     def test_two_frames(self, tmp_path):
         p = _write_xyz(tmp_path, [
@@ -404,6 +423,7 @@ def _load_path_self(parse_result):
     fake.btn_play = MagicMock()
     fake.btn_next = MagicMock()
     fake.btn_save_gif = MagicMock()
+    fake._confirm_replacing = MagicMock(return_value=True)
     fake.set_default_charge = MagicMock()
     fake.create_base_molecule = MagicMock()
     fake.update_view = MagicMock()
@@ -428,6 +448,13 @@ class TestGifferLoadFromPath:
         fake.create_base_molecule.assert_called_once()
         fake.update_view.assert_called_once()
         fake.update_status.assert_called_once()
+
+    def test_declined_replacement_changes_nothing(self):
+        fake = _load_path_self([{"symbols": ["H"], "coords": [(0, 0, 0)]}])
+        fake._confirm_replacing.return_value = False
+        _g_load_from_path(fake, "/tmp/traj.xyz")
+        assert not hasattr(fake, "frames")
+        fake.create_base_molecule.assert_not_called()
 
     def test_empty_frames_warns_and_stops(self):
         fake = _load_path_self([])
@@ -587,9 +614,23 @@ class TestGifferCloseEvent:
         fake.context = MagicMock()
         fake.last_display_mol = "LAST"
         fake.base_mol = "BASE"
+        fake.context.current_molecule = "LAST"
         _g_close_event(fake, MagicMock())
         assert fake.context.current_molecule == "LAST"
         fake.context.push_undo_checkpoint.assert_called_once()
+
+    def test_newer_molecule_is_not_replaced(self):
+        """Regression: a structure optimized meanwhile was lost on close."""
+        fake = SimpleNamespace()
+        fake.timer = MagicMock()
+        fake._reload_timer = MagicMock()
+        fake.context = MagicMock()
+        fake.last_display_mol = "LAST"
+        fake.base_mol = "BASE"
+        fake.context.current_molecule = "OPTIMIZED"
+        _g_close_event(fake, MagicMock())
+        assert fake.context.current_molecule == "OPTIMIZED"
+        fake.context.push_undo_checkpoint.assert_not_called()
 
     def test_falls_back_to_base_mol(self):
         fake = SimpleNamespace()
@@ -598,6 +639,7 @@ class TestGifferCloseEvent:
         fake.context = MagicMock()
         fake.last_display_mol = None
         fake.base_mol = "BASE"
+        fake.context.current_molecule = "BASE"
         _g_close_event(fake, MagicMock())
         assert fake.context.current_molecule == "BASE"
 
@@ -607,7 +649,7 @@ class TestGifferCloseEvent:
         fake._reload_timer = MagicMock()
         fake.context = MagicMock()
         fake.context.push_undo_checkpoint.side_effect = RuntimeError("boom")
-        fake.last_display_mol = None
+        fake.last_display_mol = fake.context.current_molecule
         fake.base_mol = None
         _g_close_event(fake, MagicMock())  # must not raise
 
@@ -789,9 +831,28 @@ class TestGifferRunPlugin:
             mod = load_plugin(GIFFER_PATH)
             ctx = MagicMock()
             ctx.get_main_window.return_value = MagicMock()
+            ctx.get_window.return_value = None
             mod.run_plugin(ctx)
             ctx.register_window.assert_called_once()
             assert ctx.register_window.call_args[0][0] == "main_panel"
+
+    def test_open_player_is_raised_instead_of_a_second_one(self):
+        with mock_optional_imports():
+            mod = load_plugin(GIFFER_PATH)
+            ctx = MagicMock()
+            player = ctx.get_window.return_value
+            player.isVisible.return_value = True
+            mod.run_plugin(ctx)
+            ctx.register_window.assert_not_called()
+            player.raise_.assert_called_once()
+
+    def test_closed_player_is_replaced_by_a_new_one(self):
+        with mock_optional_imports():
+            mod = load_plugin(GIFFER_PATH)
+            ctx = MagicMock()
+            ctx.get_window.return_value.isVisible.return_value = False
+            mod.run_plugin(ctx)
+            ctx.register_window.assert_called_once()
 
     def test_run_with_plugin_manager_invokes_run_plugin(self):
         with mock_optional_imports():
@@ -838,3 +899,10 @@ class TestGifferElementSymbol:
             symbols = load_plugin(GIFFER_PATH).ELEMENT_SYMBOLS
         table = Chem.GetPeriodicTable()
         assert symbols == [table.GetElementSymbol(z) for z in range(119)]
+
+
+@pytest.mark.parametrize(
+    "fps, duration", [(1, 1000), (10, 100), (15, 70), (30, 30), (34, 30), (50, 20), (60, 20)]
+)
+def test_gif_frame_duration_is_a_multiple_of_10_ms(fps, duration):
+    assert _giffer_mod.gif_frame_duration(fps) == duration
