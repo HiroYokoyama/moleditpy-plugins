@@ -1906,7 +1906,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "Rotation Giffer",
-    "version": "2.0.1",
+    "version": "2.0.2",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_rotation_giffer",
@@ -1919,9 +1919,9 @@
       "PySide6-Essentials",
       "Pillow"
     ],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_rotation_giffer/releases/download/v2.0.1/rotation_giffer.py",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_rotation_giffer/releases/download/v2.0.2/rotation_giffer.py",
     "lastUpdated": "2026-12-23",
-    "sha256": "719997fde87344113a1487b7dfb9cf34fa672e667c66697c911a389b71367ae0",
+    "sha256": "f8a1cd1cb50ad5936f4fe2c1811059404c5c7a94734ecf8791e3a47c9b7fe3cc",
     "firstAppeared": "2026-05-24",
     "supported_python_version": ">=3.9",
     "supported_os": [
