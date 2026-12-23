@@ -54,7 +54,7 @@ def _make_requests_stub():
         pass
 
     m.exceptions = SimpleNamespace(RequestException=RequestException)
-    m.get = MagicMock()
+    m.post = MagicMock()
     return m
 
 
@@ -97,11 +97,11 @@ class TestPubChemRunSearch:
         s = _pubchem_self("   ")
         fn(s)
         s.btn_search.setEnabled.assert_not_called()
-        req.get.assert_not_called()
+        req.post.assert_not_called()
 
     def test_http_200_populates_candidates(self):
         req = _make_requests_stub()
-        req.get.return_value = _http_response(200, {
+        req.post.return_value = _http_response(200, {
             "PropertyTable": {"Properties": [
                 {"IsomericSMILES": "CCO", "Title": "Ethanol",
                  "MolecularFormula": "C2H6O"},
@@ -118,7 +118,7 @@ class TestPubChemRunSearch:
 
     def test_canonical_smiles_fallback(self):
         req = _make_requests_stub()
-        req.get.return_value = _http_response(200, {
+        req.post.return_value = _http_response(200, {
             "PropertyTable": {"Properties": [
                 {"CanonicalSMILES": "CC", "Title": "Ethane",
                  "MolecularFormula": "C2H6"},
@@ -131,7 +131,7 @@ class TestPubChemRunSearch:
 
     def test_any_smiles_key_fallback(self):
         req = _make_requests_stub()
-        req.get.return_value = _http_response(200, {
+        req.post.return_value = _http_response(200, {
             "PropertyTable": {"Properties": [
                 {"ConnectivitySMILES": "CN", "Title": "X",
                  "MolecularFormula": "CH5N"},
@@ -144,16 +144,34 @@ class TestPubChemRunSearch:
 
     def test_http_404_reports_not_found(self):
         req = _make_requests_stub()
-        req.get.return_value = _http_response(404)
+        req.post.return_value = _http_response(404)
         fn, _ = _pubchem_search_env(req)
         s = _pubchem_self("nosuchcompound")
         fn(s)
         assert s.lbl_info.setText.call_args[0][0] == "Not found in PubChem search."
         s.update_table.assert_not_called()
 
+    def test_server_error_is_not_called_not_found(self):
+        req = _make_requests_stub()
+        req.post.return_value = _http_response(503)
+        fn, _ = _pubchem_search_env(req)
+        s = _pubchem_self("aspirin")
+        fn(s)
+        assert "HTTP 503" in s.lbl_info.setText.call_args[0][0]
+
+    def test_name_is_sent_as_form_data(self):
+        req = _make_requests_stub()
+        req.post.return_value = _http_response(404)
+        fn, _ = _pubchem_search_env(req)
+        fn(_pubchem_self("(+/-)-menthol"))
+        args, kwargs = req.post.call_args
+        assert "menthol" not in args[0]
+        assert kwargs["data"] == {"name": "(+/-)-menthol"}
+        assert kwargs["timeout"]
+
     def test_network_error_shows_dialog(self):
         req = _make_requests_stub()
-        req.get.side_effect = req.exceptions.RequestException("offline")
+        req.post.side_effect = req.exceptions.RequestException("offline")
         fn, globs = _pubchem_search_env(req)
         s = _pubchem_self("water")
         fn(s)
@@ -162,7 +180,7 @@ class TestPubChemRunSearch:
 
     def test_search_button_reenabled_after_error(self):
         req = _make_requests_stub()
-        req.get.side_effect = req.exceptions.RequestException("offline")
+        req.post.side_effect = req.exceptions.RequestException("offline")
         fn, _ = _pubchem_search_env(req)
         s = _pubchem_self("water")
         fn(s)
@@ -178,7 +196,7 @@ class TestPubChemRunSearch:
         assert s.candidates_data == [
             {"name": "User Input SMILES", "smiles": "c1ccccc1", "formula": "C6H6"}
         ]
-        req.get.assert_not_called()  # no network in SMILES mode
+        req.post.assert_not_called()  # no network in SMILES mode
 
     def test_smiles_mode_invalid_input_reports_error(self):
         req = _make_requests_stub()
@@ -195,6 +213,7 @@ class TestPubChemRunSearch:
 class TestPubChemLoadMolecule:
     def _env(self):
         globs = {
+            "Chem": MagicMock(),
             "QMessageBox": MagicMock(),
             "QApplication": MagicMock(),
             "Qt": MagicMock(),
@@ -240,6 +259,15 @@ class TestPubChemLoadMolecule:
         mw.string_importer_manager.load_from_smiles.assert_called_once_with("CCO")
         s.accept.assert_called_once()
         globs["QMessageBox"].information.assert_called_once()
+
+    def test_unreadable_smiles_is_not_reported_as_loaded(self):
+        fn, globs = self._env()
+        globs["Chem"].MolFromSmiles.return_value = None
+        s = self._self()
+        fn(s)
+        globs["QMessageBox"].information.assert_not_called()
+        globs["QMessageBox"].critical.assert_called_once()
+        s.accept.assert_not_called()
 
     def test_missing_importer_reports_error(self):
         fn, globs = self._env()

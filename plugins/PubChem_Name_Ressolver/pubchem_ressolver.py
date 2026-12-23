@@ -144,9 +144,11 @@ class MoleculeResolverDialog(QDialog):
             else:  # Auto (PubChem API)
                 # PubChem's 2025 PUG-REST update renamed IsomericSMILES to SMILES
                 # and CanonicalSMILES to ConnectivitySMILES.
-                url = f"https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/{query}/property/SMILES,ConnectivitySMILES,MolecularFormula,Title/JSON"
+                url = "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/property/SMILES,ConnectivitySMILES,MolecularFormula,Title/JSON"
 
-                response = requests.get(url, timeout=10)
+                # Sent as form data: PubChem does not find a name with "/" in
+                # the address, even when it is percent-encoded.
+                response = requests.post(url, data={"name": query}, timeout=10)
 
                 if response.status_code == 200:
                     data = response.json()
@@ -204,7 +206,13 @@ class MoleculeResolverDialog(QDialog):
             QMessageBox.critical(self, PLUGIN_NAME, f"Error: {error_msg}")
             self.lbl_info.setText("Error occurred.")
         elif not results and "response" in locals() and response.status_code != 200:
-            self.lbl_info.setText("Not found in PubChem search.")
+            if response.status_code == 404:
+                self.lbl_info.setText("Not found in PubChem search.")
+            else:
+                self.lbl_info.setText(
+                    f"PubChem could not answer (HTTP {response.status_code}). "
+                    "Try again later."
+                )
         else:
             self.candidates_data = results
             self.update_table()
@@ -256,7 +264,10 @@ class MoleculeResolverDialog(QDialog):
         try:
             mw = self.context.get_main_window()
             # # [DIRECT ACCESS] to string_importer_manager as this is not in the PluginContext API
-            if mw and hasattr(mw, "string_importer_manager"):
+            if Chem.MolFromSmiles(smiles) is None:
+                # The host reports this only in the status bar
+                error_msg = "The structure could not be read (invalid SMILES)."
+            elif mw and hasattr(mw, "string_importer_manager"):
                 mw.string_importer_manager.load_from_smiles(smiles)
                 success = True
             else:
