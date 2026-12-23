@@ -1,5 +1,5 @@
 PLUGIN_NAME = "Compound Info Report"
-PLUGIN_VERSION = "2026.10.24"
+PLUGIN_VERSION = "2026.12.23"
 PLUGIN_SUPPORTED_MOLEDITPY_VERSION = ">=5.0.0, <6.0.0"
 PLUGIN_AUTHOR = "HiroYokoyama"
 PLUGIN_DESCRIPTION = "Generate a compound info report with properties, adducts, and structure. Useful for organic synthesis experiments."
@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QTextBrowser,
     QCheckBox,
+    QLabel,
     QMessageBox,
     QProgressDialog,
     QApplication,
@@ -217,9 +218,13 @@ class PubChemFetcher:
 
 
 class ReportDialog(QDialog):
-    def __init__(self, mol, parent=None):
+    def __init__(self, mol, parent=None, note="", use_scene=True):
+        """``note`` is shown above the report. ``use_scene=False`` draws the
+        picture from ``mol`` instead of capturing the 2D view."""
         super().__init__(parent)
         self.mol = mol
+        self.note = note
+        self.use_scene = use_scene
         self._captured_scene = None
         self._generating = False
         self.setWindowTitle("Compound Info Report")
@@ -246,6 +251,11 @@ class ReportDialog(QDialog):
         ctrl_layout.addWidget(self.chk_pubchem)
         ctrl_layout.addStretch()
         layout.addLayout(ctrl_layout)
+
+        if self.note:
+            note_label = QLabel(self.note)
+            note_label.setWordWrap(True)
+            layout.addWidget(note_label)
 
         # Preview
         self.preview = QTextBrowser()
@@ -319,7 +329,7 @@ class ReportDialog(QDialog):
         img_w, img_h = 0, 0
 
         # Try capturing from parent scene (User's 2D View)
-        if self.parent() and hasattr(self.parent(), "scene"):
+        if self.use_scene and self.parent() and hasattr(self.parent(), "scene"):
             try:
                 scene = self.parent().scene
 
@@ -722,6 +732,54 @@ class ReportDialog(QDialog):
                 progress.close()
 
 
+def _same_connectivity(mol_a, mol_b):
+    """True if both are the same compound, ignoring stereo and explicit H.
+
+    Also True when they cannot be compared: there is nothing to report then.
+    """
+    try:
+        smiles = []
+        for mol in (mol_a, mol_b):
+            flat = Chem.Mol(mol)
+            # First, because RemoveHs keeps an H that defines E/Z (imines).
+            Chem.RemoveStereochemistry(flat)
+            smiles.append(Chem.MolToSmiles(Chem.RemoveHs(flat)))
+    except (RuntimeError, AttributeError, TypeError, ValueError) as _e:
+        logging.warning("[compound_info_report.py] silenced: %s", _e)
+        return True
+    return smiles[0] == smiles[1]
+
+
+def _choose_molecule(context, mw):
+    """``(molecule, ReportDialog options)`` for the report.
+
+    The picture shows the 2D drawing, so the numbers have to come from it too.
+    The host keeps the old 3D molecule after a 2D edit until the next
+    conversion; it is used only when there is no 2D drawing (e.g. XYZ files).
+    """
+    mol_3d = context.current_molecule
+    # [DIRECT ACCESS] to the 2D drawing
+    data = getattr(getattr(mw, "state_manager", None), "data", None)
+    drawing = data.to_rdkit_mol() if data is not None else None
+
+    if drawing is not None:
+        if mol_3d is None or _same_connectivity(drawing, mol_3d):
+            return drawing, {}
+        return drawing, {
+            "note": "The 3D structure is not the compound in the 2D drawing. "
+            "This report describes the 2D drawing."
+        }
+    if mol_3d is not None and getattr(data, "atoms", None):
+        # The drawing has an error (e.g. a wrong valence): do not show it next
+        # to the numbers of the 3D molecule.
+        return mol_3d, {
+            "note": "The 2D drawing could not be read. "
+            "This report describes the 3D structure.",
+            "use_scene": False,
+        }
+    return mol_3d, {}
+
+
 def show_report(context):
     """Callback for Analysis Menu"""
     mw = context.get_main_window()
@@ -730,14 +788,7 @@ def show_report(context):
         QMessageBox.warning(mw, "Error", "RDKit is not installed.")
         return
 
-    # Get Molecule via V3 API
-    mol = context.current_molecule
-
-    if not mol:
-        # Fallback to manual check (maybe molecule is not 'selected' but exists in data)
-        # # [DIRECT ACCESS]
-        if hasattr(mw, "state_manager") and hasattr(mw.state_manager, "data"):
-            mol = mw.state_manager.data.to_rdkit_mol()
+    mol, options = _choose_molecule(context, mw)
 
     if not mol:
         QMessageBox.warning(mw, "Error", "Please load a molecule first.")
@@ -752,7 +803,7 @@ def show_report(context):
     except (RuntimeError, AttributeError, TypeError, ValueError) as _e:
         logging.warning("[compound_info_report.py:614] silenced: %s", _e)
 
-    dialog = ReportDialog(mol, mw)
+    dialog = ReportDialog(mol, mw, **options)
     dialog.exec()
 
 
