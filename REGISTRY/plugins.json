@@ -2961,7 +2961,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "GAMESS Input Generator Pro",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_gamess_input_generator_pro",
@@ -2971,9 +2971,9 @@
       "Generator"
     ],
     "dependencies": [],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_gamess_input_generator_pro/releases/download/v1.0.1/gamess_input_generator_pro_1.0.1.zip",
-    "lastUpdated": "2026-12-13",
-    "sha256": "1656cee9ff4d418fb8a96bf124fe54bde7b056fd1b43bbf92c96627a7e634e66",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_gamess_input_generator_pro/releases/download/v1.0.2/gamess_input_generator_pro_1.0.2.zip",
+    "lastUpdated": "2026-12-23",
+    "sha256": "c1f83d154129f9b27b24f4becf3e6baf23de29475f686ed53ea55cc6373b9972",
     "firstAppeared": "2026-11-07",
     "supported_python_version": ">=3.10",
     "supported_os": [
