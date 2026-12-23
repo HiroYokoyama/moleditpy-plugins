@@ -712,6 +712,8 @@ class TestEditOperationsRealChem:
         for _ in range(5):
             h = rw.AddAtom(_Chem.Atom(1))
             rw.AddBond(c, h, _Chem.BondType.SINGLE)
+        # RDKit refuses the molecule as it was already, so it can still be edited
+        win.context.current_molecule = _Chem.Mol(rw)
         win._commit(rw, "overvalent test")
         assert win.context.current_molecule.GetNumAtoms() == 6
 
@@ -790,3 +792,56 @@ class TestCloseEventWithPlotter:
         w.close()
         ctx.plotter.remove_actor.assert_any_call("charge_editor_selection")
         ctx.plotter.render.assert_called()
+
+
+class TestChargesOnAromaticRings:
+    @pytest.fixture
+    def edit(self, qapp):
+        windows = []
+
+        def _open(smiles):
+            from rdkit.Chem import AllChem
+
+            mol = _Chem.AddHs(_Chem.MolFromSmiles(smiles))
+            assert AllChem.EmbedMolecule(mol, randomSeed=7) == 0
+            for atom in mol.GetAtoms():
+                atom.SetNoImplicit(True)
+            w = _chargern.ChargeEditorWindow(context=_real_ctx(mol=mol))
+            windows.append(w)
+            return w
+
+        yield _open
+        for w in windows:
+            w.update_timer.stop()
+            w.destroy()
+
+    def test_impossible_ring_charge_is_refused(self, edit, _no_modal_warning):
+        """Regression: +1 on a ring C-H made all rings single bonds with radicals."""
+        w = edit("c1ccc(cc1)-c1ccccc1")
+        before = w.context.current_molecule
+        w.on_charge_changed(0, 1)
+        assert w.context.current_molecule is before
+        assert len(_no_modal_warning) == 1
+        w.context.push_undo_checkpoint.assert_not_called()
+
+    def test_clear_all_on_pyridinium_is_refused(self, edit, _no_modal_warning):
+        w = edit("c1cc[nH+]cc1")
+        before = w.context.current_molecule
+        w.clear_all_charges()
+        assert w.context.current_molecule is before
+        assert len(_no_modal_warning) == 1
+
+    def test_possible_charge_keeps_the_rings_aromatic(self, edit, _no_modal_warning):
+        w = edit("[O-]c1ccccc1")
+        w.on_charge_changed(0, 0)
+        w.on_charge_changed(0, -1)
+        mol = w.context.current_molecule
+        assert mol.GetAtomWithIdx(0).GetFormalCharge() == -1
+        assert sum(b.GetIsAromatic() for b in mol.GetBonds()) == 6
+
+    def test_stored_total_charge_follows_the_edit(self, edit):
+        """Regression: Save 3D as XYZ still wrote chrg = 0 after setting +1."""
+        w = edit("CN")
+        w.context.current_molecule.SetIntProp("_xyz_charge", 0)
+        w.on_charge_changed(1, 1)
+        assert w.context.current_molecule.GetIntProp("_xyz_charge") == 1
