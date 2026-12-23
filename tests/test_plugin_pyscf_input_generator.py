@@ -170,7 +170,7 @@ with mock_optional_imports():
 
 _pyscf_generate = _extract_method_as_fn(
     PYSCF_PATH, "PyscfSetupDialog", "generate_content",
-    {key: getattr(_module, key) for key in ("FUNCTIONALS", "XC_ALIASES", "DISPERSION", "SOLVENTS")},
+    {key: getattr(_module, key) for key in ("FUNCTIONALS", "XC_ALIASES", "DISPERSION", "SOLVENTS", "CARTESIAN_BASES")},
 )
 
 
@@ -305,6 +305,29 @@ class TestPyscfGenerateContent:
         code = _pyscf_generate(_pyscf_self(category="DFT", functional=functional, mol=water_mol()))
         ast.parse(code)
         assert repr(_module.XC_ALIASES.get(functional, functional)) in code
+
+    def test_lda_includes_correlation(self):
+        code = _pyscf_generate(_pyscf_self(category="DFT", functional="lda"))
+        assert "mf.xc = 'lda,vwn'" in code
+
+    @pytest.mark.parametrize("basis, cartesian", [
+        ("6-31g*", True), ("6-31+g*", True), ("6-31++g**", True),
+        ("6-31g", False), ("6-311g*", False), ("cc-pvdz", False), ("def2-svp", False),
+    ])
+    def test_only_the_polarized_6_31g_sets_are_cartesian(self, basis, cartesian):
+        code = _pyscf_generate(_pyscf_self(basis=basis, mol=water_mol()))
+        ast.parse(code)
+        assert ("cart=True" in code) is cartesian
+
+    @pytest.mark.parametrize("post_hf", ["CCSD", "CCSD(T)"])
+    def test_unconverged_ccsd_stops_the_script(self, post_hf):
+        code = _pyscf_generate(_pyscf_self(category="Post-HF (MP2, CCSD)", post_hf=post_hf))
+        ast.parse(code)
+        lines = code.splitlines()
+        i = lines.index("if not mycc.converged:")
+        assert lines[i - 1] == "mycc.kernel()"
+        assert lines[i + 1].startswith("    raise RuntimeError(")
+        assert ("mycc.ccsd_t()" in code) is (post_hf == "CCSD(T)")
 
     def test_rejects_double_counted_dispersion(self):
         with pytest.raises(ValueError, match="VV10"):

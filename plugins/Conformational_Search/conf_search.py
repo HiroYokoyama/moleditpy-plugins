@@ -21,7 +21,7 @@ import copy
 import math
 
 PLUGIN_NAME = "Conformational Search"
-PLUGIN_VERSION = "2026.12.23"
+PLUGIN_VERSION = "2026.12.24"
 PLUGIN_SUPPORTED_MOLEDITPY_VERSION = ">=5.0.0, <6.0.0"
 PLUGIN_AUTHOR = "HiroYokoyama"
 PLUGIN_DESCRIPTION = "Performs conformational sampling and energy minimization."
@@ -181,6 +181,8 @@ class ConformerSearchDialog(QDialog):
 
         # Original coordinates for restoration on cancel
         self.original_coords = []
+        # Coordinates of the last preview, None while nothing was previewed.
+        self.preview_coords = None
         if self.target_mol and self.target_mol.GetNumConformers() > 0:
             conf = self.target_mol.GetConformer()
             self.original_coords = [
@@ -282,7 +284,12 @@ class ConformerSearchDialog(QDialog):
             self._pending_close = "reject"
             return
         # Restore original coordinates if user cancels/closes without 'Accept'
-        if self.target_mol and self.context.current_mol is self.target_mol and self.original_coords:
+        if (
+            self.target_mol
+            and self.context.current_mol is self.target_mol
+            and self.original_coords
+            and self._preview_on_screen()
+        ):
             conf = self.target_mol.GetConformer()
             for i, pos in enumerate(self.original_coords):
                 conf.SetAtomPosition(i, pos)
@@ -295,6 +302,16 @@ class ConformerSearchDialog(QDialog):
         # X button: behave like the Close button (accept), not cancel
         self.accept()
         event.ignore()
+
+    def _preview_on_screen(self):
+        """True while the molecule still has the coordinates of the last preview."""
+        if self.preview_coords is None:
+            return False
+        conf = self.target_mol.GetConformer()
+        return len(self.preview_coords) == self.target_mol.GetNumAtoms() and all(
+            tuple(conf.GetAtomPosition(i)) == pos
+            for i, pos in enumerate(self.preview_coords)
+        )
 
     def _shutdown_worker(self):
         """Request cancellation; native embedding must finish before closure."""
@@ -336,9 +353,23 @@ class ConformerSearchDialog(QDialog):
         if current_mol.GetNumConformers() == 0:
             QMessageBox.warning(self, PLUGIN_NAME, "Molecule has no 3D coordinates.")
             return
-        # If the molecule changed since last run, refresh target and original_coords
-        if current_mol is not self.target_mol:
+        # Embedding puts every fragment around the origin and the force fields
+        # ignore the forces between fragments, so they would end up on top of
+        # each other.
+        if len(Chem.GetMolFrags(current_mol)) > 1:
+            QMessageBox.warning(
+                self,
+                PLUGIN_NAME,
+                "The molecule consists of separate fragments (a salt, complex or "
+                "dimer). Their arrangement cannot be searched; run the search on "
+                "one fragment at a time.",
+            )
+            return
+        # Cancel goes back to the geometry the search started from, unless that
+        # is only a preview of an earlier search.
+        if current_mol is not self.target_mol or not self._preview_on_screen():
             self.target_mol = current_mol
+            self.preview_coords = None
             conf = self.target_mol.GetConformer()
             self.original_coords = [
                 conf.GetAtomPosition(i) for i in range(self.target_mol.GetNumAtoms())
@@ -470,9 +501,11 @@ class ConformerSearchDialog(QDialog):
             return
 
         # 座標のコピー
+        self.preview_coords = []
         for i in range(self.target_mol.GetNumAtoms()):
             pos = source_conf.GetAtomPosition(i)
             target_conf.SetAtomPosition(i, pos)
+            self.preview_coords.append(tuple(pos))
 
         # ビューの更新 (重要: V3ではdraw_molecule_3dを呼ぶことで座標更新を反映させる)
         self.context.current_mol = self.target_mol

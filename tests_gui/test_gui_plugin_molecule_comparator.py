@@ -462,6 +462,9 @@ class _WMol:
     def GetNumConformers(self):
         return self._conformers
 
+    def GetConformer(self):
+        return SimpleNamespace(Is3D=lambda: True)
+
     def GetNumBonds(self):
         return self._bonds
 
@@ -2254,4 +2257,149 @@ class TestMcsCoverage:
         self._finish(w, [{"index": 1, "mol": MagicMock(), "rms": 0.4}])
         _comparator.QMessageBox.warning.assert_not_called()
         assert w.molecules[1]["matched"] is None
+        w.destroy()
+
+
+class TestAlignmentRealRDKit:
+    @pytest.fixture
+    def rdkit(self, monkeypatch):
+        chem = pytest.importorskip("rdkit.Chem")
+        from rdkit.Chem import AllChem, rdFMCS
+
+        monkeypatch.setattr(_comparator, "Chem", chem)
+        monkeypatch.setattr(_comparator, "AllChem", AllChem)
+        monkeypatch.setattr(_comparator, "rdFMCS", rdFMCS)
+        return SimpleNamespace(Chem=chem, AllChem=AllChem)
+
+    @staticmethod
+    def _embed(rdkit, smiles):
+        mol = rdkit.Chem.AddHs(rdkit.Chem.MolFromSmiles(smiles))
+        assert rdkit.AllChem.EmbedMolecule(mol, randomSeed=7) == 0
+        return mol
+
+    @staticmethod
+    def _shuffled(rdkit, mol):
+        import random
+
+        order = list(range(mol.GetNumAtoms()))
+        random.Random(3).shuffle(order)
+        return rdkit.Chem.RenumberAtoms(mol, order)
+
+    def _align(self, ref, probe, method="Substructure (MCS)", ignore_hs=False):
+        worker = _comparator.AlignmentWorker(ref, [(1, probe)], method, ignore_hs)
+        results, error = _run_worker(worker)
+        assert error is None
+        return results[0]
+
+    @pytest.mark.parametrize("smiles", ["CC(C)(C)C", "CC(C)(C)c1ccccc1", "CCCCCCCCCCO"])
+    def test_renumbered_copy_with_many_equivalent_hydrogens(self, qapp, rdkit, smiles):
+        """Regression: only the first 1000 hydrogen permutations were tried."""
+        ref = self._embed(rdkit, smiles)
+        probe = self._shuffled(rdkit, ref)
+        entry = self._align(ref, probe)
+        assert entry["rms"] == pytest.approx(0.0, abs=1e-3)
+        assert entry["matched"] == ref.GetNumAtoms()
+        assert not entry["limited"]
+        # the stored molecule is the fitted one
+        copy = rdkit.Chem.RenumberAtoms(
+            entry["mol"], list(entry["mol"].GetSubstructMatch(ref))
+        )
+        assert copy.GetNumAtoms() == ref.GetNumAtoms()
+
+    def test_reached_limit_is_marked(self, qapp, rdkit):
+        """Heavy atoms alone can have too many equivalent matches as well."""
+        ref = self._embed(rdkit, "CC(C)(C)C(C(C)(C)C)C(C)(C)C")  # 6**3 * 6 = 1296
+        entry = self._align(ref, self._shuffled(rdkit, ref), ignore_hs=True)
+        assert entry["limited"] is True
+        assert "too high" in _comparator.mcs_coverage_text(entry)
+
+    @pytest.mark.parametrize("ignore_hs", [True, False])
+    def test_atom_ids_need_the_same_elements(self, qapp, rdkit, ignore_hs):
+        """Regression: C was laid over O and got an RMSD."""
+        ref = self._embed(rdkit, "CCO")
+        probe = self._embed(rdkit, "COC")
+        entry = self._align(ref, probe, "Atom IDs", ignore_hs)
+        assert entry["rms"] == -1.0
+
+    def test_one_unreadable_molecule_does_not_stop_the_others(self, qapp, rdkit):
+        ref = self._embed(rdkit, "CCO")
+        bad = rdkit.Chem.RWMol(ref)
+        for _ in range(3):  # an oxygen with five bonds
+            bad.AddBond(2, bad.AddAtom(rdkit.Chem.Atom(6)), rdkit.Chem.BondType.SINGLE)
+        worker = _comparator.AlignmentWorker(
+            ref, [(1, bad.GetMol()), (2, rdkit.Chem.Mol(ref))], "Substructure (MCS)", True
+        )
+        results, error = _run_worker(worker)
+        assert error is None
+        assert results[0]["rms"] == -1.0 and results[0]["error"]
+        assert results[1]["rms"] == pytest.approx(0.0, abs=1e-3)
+
+    def test_unreadable_reference_is_named(self, qapp, rdkit):
+        ref = self._embed(rdkit, "CCO")
+        bad = rdkit.Chem.RWMol(ref)
+        for _ in range(3):
+            bad.AddBond(2, bad.AddAtom(rdkit.Chem.Atom(6)), rdkit.Chem.BondType.SINGLE)
+        worker = _comparator.AlignmentWorker(
+            bad.GetMol(), [(1, ref)], "Substructure (MCS)", True
+        )
+        results, error = _run_worker(worker)
+        assert results is None
+        assert "reference" in error
+
+    def test_flat_drawing_is_not_a_3d_structure(self, qapp, rdkit):
+        flat = rdkit.Chem.MolFromSmiles("CCO")
+        rdkit.AllChem.Compute2DCoords(flat)
+        assert _comparator.has_3d_coords(flat) is False
+        assert _comparator.has_3d_coords(self._embed(rdkit, "CCO")) is True
+
+    def test_unreadable_sdf_records_are_reported(self, qapp, rdkit, monkeypatch, tmp_path):
+        good = rdkit.Chem.MolToMolBlock(self._embed(rdkit, "CCO"))
+        bad = "bad\n\n\n  1  0  0  0  0  0  0  0  0  0999 V2000\nrubbish\nM  END\n"
+        path = tmp_path / "set.sdf"
+        path.write_text("$$$$\n".join([good, bad, good, ""]), encoding="utf-8")
+        warned = MagicMock()
+        monkeypatch.setattr(_comparator.QMessageBox, "warning", warned)
+        w, _ctx = _make_comp()
+        w.add_molecule_from_path(str(path))
+        assert len(w.molecules) == 2
+        assert "1 of 3 records" in warned.call_args[0][2]
+        assert "set.sdf #2" in warned.call_args[0][2]
+        w.destroy()
+
+
+class TestResultsFollowTheList:
+    def _aligned(self):
+        w, _ctx = _make_comp()
+        _add_mols(w, 3)
+        w.molecules[0]["rms"] = 0.0
+        w.molecules[1].update(rms=0.5, matched=5, of=5)
+        w.molecules[2].update(rms=1.23, matched=5, of=5)
+        w.update_results_table()
+        return w
+
+    @staticmethod
+    def _table(w):
+        return [
+            (w.table_results.item(r, 0).text(), w.table_results.item(r, 1).text())
+            for r in range(w.table_results.rowCount())
+        ]
+
+    def test_new_reference_clears_the_old_values(self, qapp):
+        """Regression: C kept 1.23 and A 0.0000, both relative to A."""
+        w = self._aligned()
+        names = [m["name"] for m in w.molecules]
+        w.mol_list.setCurrentRow(2)
+        w.set_as_reference()
+        assert self._table(w) == [(names[2], "-"), (names[0], "-"), (names[1], "-")]
+        w.destroy()
+
+    def test_removing_a_molecule_updates_the_table(self, qapp):
+        w = self._aligned()
+        names = [m["name"] for m in w.molecules]
+        w.mol_list.setCurrentRow(1)
+        w.remove_molecule()
+        assert self._table(w) == [(names[0], "0.0000"), (names[2], "1.2300")]
+        w.mol_list.setCurrentRow(0)  # the reference itself
+        w.remove_molecule()
+        assert self._table(w) == [(names[2], "-")]
         w.destroy()

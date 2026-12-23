@@ -544,6 +544,30 @@ class TestMSCheckUpdateReal:
         d.destroy()
         mw.destroy()
 
+    @pytest.mark.parametrize("atoms, formula, hint", [
+        ({}, "C7H8", ""), ({0: {}}, "", "The 2D drawing could not be read"),
+    ])
+    def test_structure_without_a_drawing(self, qapp, monkeypatch, atoms, formula, hint):
+        """A 3D-only molecule is used as it is; an unreadable drawing is reported."""
+        monkeypatch.setattr(_ms_neo, "Chem", _FakeChem)
+        monkeypatch.setattr(
+            _FakeChem, "AddHs", staticmethod(lambda mol: SimpleNamespace(formula="C7H16"))
+        )
+        mw = _ms_neo.QWidget()
+        mw.state_manager = SimpleNamespace(
+            data=SimpleNamespace(atoms=atoms, to_rdkit_mol=lambda: None)
+        )
+        ctx = MagicMock()
+        ctx.get_main_window.return_value = mw
+        ctx.current_molecule = SimpleNamespace(formula="C7H8")
+        d = _ms_neo.MSSpectrumDialog(context=ctx)
+        try:
+            assert d.use_2d_check.isChecked()
+            assert d.formula_input.text() == formula
+            assert d.formula_input.placeholderText() == hint
+        finally:
+            d.done(0)
+
     def test_no_new_mol_returns_without_update(self, qapp, monkeypatch):
         monkeypatch.setattr(_ms_neo, "Chem", _FakeChem)
         mw = _ms_neo.QWidget()
@@ -583,6 +607,23 @@ class TestMSCheckUpdateReal:
 
 
 class TestMSCalculatePeaksReal:
+    def test_adduct_of_a_charged_formula(self, qapp, monkeypatch):
+        """Benzoate at z=+1 takes two protons, not one."""
+        monkeypatch.setattr(_ms_neo, "Chem", _FakeChem)
+        d, ctx = _make_dlg()
+        d.charge_spin.setValue(1)
+        d.formula_input.setText("C7H5O2-")
+        d.adduct_combo.setCurrentIndex(1)
+        assert "[M+2H]" in d.adduct_combo.currentText()
+        assert "123.0441" in d.lbl_ion.text()
+        assert d.plot_widget.info_text == "[C₇H₅O₂+2H]⁺"
+        d.charge_spin.setValue(-1)
+        assert d.adduct_combo.count() == 1  # only M: the charge is there already
+        assert "121.0295" in d.lbl_ion.text()
+        d.formula_input.setText("C7H6O2")
+        assert d.adduct_combo.count() == 5
+        d.destroy()
+
     def test_full_recalc_water_positive(self, qapp, monkeypatch):
         monkeypatch.setattr(_ms_neo, "Chem", _FakeChem)
         d, ctx = _make_dlg()
@@ -842,6 +883,28 @@ class TestMSCreateReport:
         assert out.exists()
         assert info_calls
         d.destroy()
+
+    def test_report_leaves_the_picture_out_when_sync_is_off(
+        self, qapp, tmp_path, monkeypatch
+    ):
+        monkeypatch.setattr(_ms_neo, "Chem", _FakeChem)
+        ctx = MagicMock()
+        ctx.get_main_window.return_value = _ms_neo.QWidget()
+        ctx.current_molecule = SimpleNamespace(formula="C6H6")
+        d = _ms_neo.MSSpectrumDialog(context=ctx)
+        monkeypatch.setattr(
+            _ms_neo.QFileDialog,
+            "getSaveFileName",
+            staticmethod(lambda *a, **k: (str(tmp_path / "typed.pdf"), "")),
+        )
+        monkeypatch.setattr(_ms_neo.QMessageBox, "information", MagicMock())
+        d.formula_input.textEdited.emit("C2H6")
+        d.create_report()
+        ctx.scene.items.assert_not_called()
+        d.sync_check.setChecked(True)
+        d.create_report()
+        ctx.scene.items.assert_called()
+        d.done(0)
 
     def test_create_report_with_molecule_hits_scene_and_draw_fallback(
         self, qapp, tmp_path, monkeypatch

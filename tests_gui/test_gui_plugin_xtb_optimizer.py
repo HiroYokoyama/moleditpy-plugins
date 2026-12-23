@@ -136,6 +136,17 @@ class TestXtbOptimizerDialog:
         dlg.context.push_undo_checkpoint.assert_called_once()
         assert "complete" in dlg.lbl_status.text()
 
+    def test_unconverged_run_is_not_called_complete(self, dlg, no_msgbox):
+        mol = MagicMock()
+        mol.GetNumAtoms.return_value = 1
+        dlg.context.current_mol = mol
+        dlg._run_mol = mol
+        dlg._worker = MagicMock(converged=False)
+        dlg._on_finished(True, [[0.0, 0.0, 0.0]])
+        dlg._worker = None
+        assert "NOT converged" in dlg.lbl_status.text()
+        assert "NOT converged" in dlg.context.show_status_message.call_args[0][0]
+
     def test_finished_discards_when_molecule_swapped(self, dlg, no_msgbox):
         """A swap mid-run must not write into the newly loaded molecule.
 

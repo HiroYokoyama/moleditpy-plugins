@@ -431,3 +431,46 @@ def _reset_backend_calls():
     _paste_xyz.Chem.reset_mock()
     if _paste_xyz.rdDetermineBonds is not None:
         _paste_xyz.rdDetermineBonds.reset_mock()
+
+
+class TestRunPluginWarnings:
+    @pytest.fixture
+    def paste(self, qapp, patch_exec, monkeypatch):
+        """Paste *text* into the real dialog; returns (context, warning mock)."""
+
+        def _run(text, answer=None):
+            warn = MagicMock(return_value=answer)
+            monkeypatch.setattr(_paste_xyz.QMessageBox, "warning", warn)
+            monkeypatch.setattr(_paste_xyz.QMessageBox, "critical", warn)
+            ctx = MagicMock()
+            ctx.get_main_window.return_value = _real_mw(MagicMock())
+            ctx.get_setting.side_effect = lambda key, default=None: default
+
+            def script(dialog):
+                dialog.text_edit.setPlainText(text)
+                _click(dialog, "Load")
+
+            patch_exec(script)
+            _paste_xyz.run_plugin(ctx)
+            return ctx, warn
+
+        return _run
+
+    @pytest.mark.parametrize("button, loaded", [("Ok", 1), ("Cancel", 0)])
+    def test_fewer_rows_than_declared(self, paste, button, loaded):
+        """Regression: "Pasted 1 atoms" was the only message."""
+        answer = getattr(_paste_xyz.QMessageBox.StandardButton, button)
+        ctx, warn = paste("3\ntitle\nC 0.0 0.0 0.0", answer)
+        assert "3 atoms" in warn.call_args[0][2]
+        assert ctx.clear_canvas.call_count == loaded
+
+    def test_unreadable_row_is_shown(self, paste):
+        ctx, warn = paste("C 0.0 0.0 0.0\nH 0.0 1.0O 0.0")
+        assert "Line 2" in warn.call_args[0][2]
+        ctx.clear_canvas.assert_not_called()
+
+    def test_ghost_atoms_use_distance_bonds(self, paste):
+        ctx, warn = paste("Bq 0 0 0\nH 1 0 0")
+        warn.assert_not_called()
+        _paste_xyz.rdDetermineBonds.DetermineBonds.assert_not_called()
+        assert "Bq" in ctx.show_status_message.call_args[0][0]

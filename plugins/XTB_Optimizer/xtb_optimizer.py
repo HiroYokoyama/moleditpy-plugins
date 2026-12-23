@@ -57,7 +57,7 @@ except ImportError as exc:
 # ---------------------------------------------------------------------------
 
 PLUGIN_NAME = "xTB Optimizer"
-PLUGIN_VERSION = "2026.10.19"
+PLUGIN_VERSION = "2026.12.24"
 PLUGIN_SUPPORTED_MOLEDITPY_VERSION = ">=5.0.0, <6.0.0"
 PLUGIN_AUTHOR = "HiroYokoyama"
 PLUGIN_DESCRIPTION = (
@@ -135,6 +135,7 @@ class XtbWorker(QThread):
         self._charge = charge
         self._multiplicity = multiplicity
         self._cancelled = False
+        self.converged = False
 
     def cancel(self):
         """Request cancellation — the optimizer loop checks this flag each step."""
@@ -202,6 +203,7 @@ class XtbWorker(QThread):
             opt.attach(_StepCallback())
 
             converged = opt.run(fmax=self._fmax, steps=self._max_steps)
+            self.converged = bool(converged)
 
             if cancelled_ref[0]:
                 self.log_message.emit("Optimization cancelled.")
@@ -450,7 +452,14 @@ class XtbOptimizerDialog(QDialog):
             #
             # Inside the try: reading a corrupt molecule must still report
             # "Failed to read molecule" rather than raise out of the slot.
-            missing_h = sum(atom.GetTotalNumHs() for atom in mol.GetAtoms())
+            #
+            # An XYZ file loaded without chemistry checks (metals, dummy atoms)
+            # has every atom listed, but its guessed bonds give no valid
+            # hydrogen count.
+            if mol.HasProp("_xyz_skip_checks"):
+                missing_h = 0
+            else:
+                missing_h = sum(atom.GetTotalNumHs() for atom in mol.GetAtoms())
             if missing_h:
                 QMessageBox.warning(
                     self, PLUGIN_NAME,
@@ -590,15 +599,24 @@ class XtbOptimizerDialog(QDialog):
         self.context.refresh_3d_view()
         self.context.push_undo_checkpoint()
 
-        self.lbl_status.setText(
-            f"Optimization complete in {self._step_count} steps. "
-            "Coordinates updated. ✓"
-        )
+        if getattr(self._worker, "converged", True):
+            outcome = "complete"
+            self.lbl_status.setText(
+                f"Optimization complete in {self._step_count} steps. "
+                "Coordinates updated. ✓"
+            )
+        else:
+            outcome = "NOT converged"
+            self.lbl_status.setText(
+                f"NOT converged after {self._step_count} steps. "
+                "Coordinates updated; run again to continue."
+            )
         self.context.show_status_message(
-            f"{PLUGIN_NAME}: optimization complete ({self._step_count} steps).", 5000
+            f"{PLUGIN_NAME}: optimization {outcome} ({self._step_count} steps).", 5000
         )
         logger.info(
-            "XtbOptimizer: optimization complete (%d steps, method=%s)",
+            "XtbOptimizer: optimization %s (%d steps, method=%s)",
+            outcome,
             self._step_count,
             self.combo_method.currentText(),
         )

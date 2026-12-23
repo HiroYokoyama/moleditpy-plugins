@@ -193,7 +193,11 @@ def _edit_fn(name):
         CHARGE_EDITOR_PATH,
         "ChargeEditorWindow",
         name,
-        extra_globals={"Chem": SimpleNamespace(RWMol=_FakeRW), "QMessageBox": MagicMock()},
+        extra_globals={
+            "Chem": SimpleNamespace(RWMol=_FakeRW),
+            "QMessageBox": MagicMock(),
+            "kekulized_copy": lambda mol: mol,
+        },
     )
 
 

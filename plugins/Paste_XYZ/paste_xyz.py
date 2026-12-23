@@ -1,5 +1,6 @@
 import logging
 import math
+import re
 
 from PySide6.QtWidgets import (
     QDialog,
@@ -25,7 +26,7 @@ except ImportError:
     rdDetermineBonds = None
 
 PLUGIN_NAME = "Paste XYZ"
-PLUGIN_VERSION = "2026.12.23"
+PLUGIN_VERSION = "2026.12.24"
 PLUGIN_CATEGORY = "File"
 PLUGIN_SUPPORTED_MOLEDITPY_VERSION = ">=5.0.0, <6.0.0"
 PLUGIN_AUTHOR = "HiroYokoyama"
@@ -40,33 +41,98 @@ def initialize(context):
 # Pure helpers (module-level for testability)
 # ---------------------------------------------------------------------------
 
+_ELEMENTS = frozenset(
+    (
+        "H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe Co Ni "
+        "Cu Zn Ga Ge As Se Br Kr Rb Sr Y Zr Nb Mo Tc Ru Rh Pd Ag Cd In Sn Sb Te I Xe "
+        "Cs Ba La Ce Pr Nd Pm Sm Eu Gd Tb Dy Ho Er Tm Yb Lu Hf Ta W Re Os Ir Pt Au Hg "
+        "Tl Pb Bi Po At Rn Fr Ra Ac Th Pa U Np Pu Am Cm Bk Cf Es Fm Md No Lr Rf Db Sg "
+        "Bh Hs Mt Ds Rg Cn Nh Fl Mc Lv Ts Og"
+    ).split()
+)
+_GHOST_LABELS = frozenset(("*", "X", "BQ", "DA", "DU", "DUM", "DUMMY", "LP", "Q"))
+# Minus signs of typeset text: U+2212 and the en dash.
+_MINUS_SIGNS = str.maketrans({"\u2212": "-", "\u2013": "-"})
+_GLUED_NUMBERS = re.compile(r"[+-]?\d*\.\d+[+-]\d*\.\d")
+
+
+def _element_symbol(label: str) -> str:
+    """Element symbol for an atom label, "*" for a ghost or an unknown label.
+
+    Upper case ("CL") and ghosts ("H:", "Bq") as in File > Open; numbered labels
+    ("C1", "Fe2") are read as well.
+    """
+    if ":" in label or label.upper() in _GHOST_LABELS:
+        return "*"
+    if label.capitalize() in _ELEMENTS:
+        return label.capitalize()
+    letters = label.rstrip("0123456789")
+    if len(letters) == 1:
+        letters = letters.upper()
+    return letters if letters in _ELEMENTS else "*"
+
+
+def _number(token: str):
+    """The number in *token* (Fortran D exponents too), or None."""
+    try:
+        return float(re.sub(r"(?<=[\d.])[dD](?=[+-]?\d)", "E", token))
+    except ValueError:
+        return None
+
+
+def _looks_like_atom(parts: list, numbers: list) -> bool:
+    """True if an unreadable row is an atom with bad numbers rather than prose."""
+    if _element_symbol(parts[0]) == "*" and parts[0].upper() not in _GHOST_LABELS:
+        return False
+    if any(_GLUED_NUMBERS.match(token) for token in parts[1:]):
+        return True
+    if len(parts) < 4:
+        return False
+    readable = [value for value in numbers if value is not None]
+    return len(readable) >= 2 or all(re.search(r"\d", t) for t in parts[1:4])
+
+
+def declared_atom_count(text: str):
+    """Atom count in the first line, or None if there is none."""
+    try:
+        return int(text.splitlines()[0].strip())
+    except (IndexError, ValueError):
+        return None
+
+
 def parse_xyz_lines(text: str) -> list:
-    """Return [(symbol, x, y, z), ...] from XYZ text, ignoring headers/invalid lines."""
+    """Return [(label, x, y, z), ...] from XYZ text, ignoring headers and prose.
+
+    Raises ValueError for an atom row with numbers that cannot be read, so that
+    the atom does not go missing.
+    """
     atoms = []
     lines = text.splitlines()
-    count = None
-    if lines:
-        try:
-            count = int(lines[0].strip())
-        except ValueError:
-            pass
-        else:
-            if count < 0:
-                raise ValueError('XYZ atom count cannot be negative.')
-            lines = lines[2:]
-    for line in lines:
+    first_line = 1
+    count = declared_atom_count(text)
+    if count is not None:
+        if count < 0:
+            raise ValueError('XYZ atom count cannot be negative.')
+        lines = lines[2:]
+        first_line = 3
+    for line_number, line in enumerate(lines, first_line):
         if count is not None and len(atoms) >= count:
             break
-        parts = line.split()
-        if len(parts) < 4:
-            continue
-        try:
-            x, y, z = float(parts[1]), float(parts[2]), float(parts[3])
-        except ValueError:
+        parts = line.translate(_MINUS_SIGNS).split()
+        if len(parts) > 4 and parts[1] == ":":  # ghost row "Xx : x y z"
+            parts[:2] = [parts[0] + ":"]
+        if not parts or not (parts[0][0].isalpha() or parts[0] == "*"):
             continue
         symbol = parts[0]
-        if not symbol[0].isalpha():
+        numbers = [_number(token) for token in parts[1:4]]
+        if len(numbers) < 3 or None in numbers:
+            if _looks_like_atom(parts, numbers):
+                raise ValueError(
+                    f"Line {line_number} looks like an atom, but its coordinates "
+                    f"cannot be read:\n{line.strip()}"
+                )
             continue
+        x, y, z = numbers
         if not all(math.isfinite(v) for v in (x, y, z)):
             raise ValueError("XYZ coordinates must be finite.")
         atoms.append((symbol, x, y, z))
@@ -75,9 +141,13 @@ def parse_xyz_lines(text: str) -> list:
 
 def _build_rwmol(atoms_data: list) -> "Chem.RWMol":
     mol = Chem.RWMol()
-    for i, (symbol, _, __, ___) in enumerate(atoms_data):
+    for i, (label, _, __, ___) in enumerate(atoms_data):
+        symbol = _element_symbol(label)
         atom = Chem.Atom(symbol)
         atom.SetIntProp("xyz_unique_id", i)
+        if symbol == "*":
+            # The host's name for the label of a ghost row
+            atom.SetProp("xyz_original_symbol", label)
         mol.AddAtom(atom)
     conf = Chem.Conformer(len(atoms_data))
     for i, (_, x, y, z) in enumerate(atoms_data):
@@ -274,10 +344,32 @@ def run_plugin(context) -> None:
             )
             return
 
+        declared = declared_atom_count(xyz_text)
+        if declared is not None and len(atoms_data) < declared:
+            answer = QMessageBox.warning(
+                mw,
+                "Paste XYZ",
+                f"The first line says {declared} atoms, but only {len(atoms_data)} "
+                "atom rows were found.\n\nLoad them anyway?",
+                QMessageBox.StandardButton.Ok | QMessageBox.StandardButton.Cancel,
+                QMessageBox.StandardButton.Cancel,
+            )
+            if answer != QMessageBox.StandardButton.Ok:
+                return
+
         rwmol = _build_rwmol(atoms_data)
 
         skip_checks = _host_setting(context, mw, "skip_chemistry_checks")
         note = ""
+        ghosts = sorted(
+            {label for label, *_ in atoms_data if _element_symbol(label) == "*"}
+        )
+        if ghosts:
+            skip_checks = True
+            note = (
+                f" Ghost atoms: {', '.join(ghosts)}."
+                " Bonds estimated from distances, without bond orders."
+            )
         if not skip_checks and rdDetermineBonds is None:
             skip_checks = True
             note = " Bonds estimated from distances: RDKit bond determination is unavailable."
@@ -314,6 +406,10 @@ def run_plugin(context) -> None:
         # Clear only once a molecule is resolved: cancelling the charge
         # prompt must not wipe the user's current document.
         context.clear_canvas(push_to_undo=False)
+        # clear_canvas leaves the constraints of the previous molecule in place.
+        manager = getattr(mw, "edit_3d_manager", None)
+        if manager is not None:
+            manager.constraints_3d = []
         context.current_molecule = final_mol
         context.push_undo_checkpoint()
         context.check_chemistry_problems()

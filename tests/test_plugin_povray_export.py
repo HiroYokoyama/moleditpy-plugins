@@ -117,7 +117,7 @@ class TestPovraySceneGeneration:
     def test_single_bond_fallback_gray_cylinder(self):
         (scene, _, _), _ = self._generate()
         assert scene.count("cylinder {") == 1
-        assert "color rgb <0.600, 0.600, 0.600>" in scene
+        assert "color srgb <0.600, 0.600, 0.600>" in scene
 
     def test_double_bond_creates_four_cylinders(self):
         (scene, _, _), _ = self._generate(bond_kinds=("DOUBLE",))
@@ -125,7 +125,7 @@ class TestPovraySceneGeneration:
 
     def test_background_color_from_settings(self):
         (scene, _, _), _ = self._generate(settings={"background_color": "#ff0000"})
-        assert "background { color rgb <1.000, 0.000, 0.000> }" in scene
+        assert "background { color srgb <1.000, 0.000, 0.000> }" in scene
 
     def test_end_of_scene_summary(self):
         (scene, _, _), _ = self._generate(bond_kinds=("SINGLE", "SINGLE"))
@@ -142,7 +142,34 @@ class TestPovraySceneGeneration:
         plotter = SimpleNamespace(window_size=(1920, 1080), camera=cam)
         (scene, _, _), _ = self._generate(plotter=plotter)
         assert "location <1.0000, 2.0000, 3.0000>" in scene
-        assert "angle 30.0" in scene
+        # VTK's 30 degrees are vertical; POV-Ray's angle is horizontal and is
+        # applied to the "right" vector, which must come first.
+        angle = "angle 2*degrees(atan2(tan(radians(30.0/2))*image_width/image_height, 1))"
+        assert angle in scene
+        assert scene.index("right -x*image_width") < scene.index(angle)
+
+    def test_screen_colors_need_version_37(self):
+        (scene, _, _), _ = self._generate()
+        assert scene.startswith("#version 3.7;\n")
+
+    def test_main_light_follows_the_camera(self):
+        cam = SimpleNamespace(
+            GetPosition=lambda: (0.0, 0.0, -20.0),
+            GetFocalPoint=lambda: (0.0, 0.0, 0.0),
+            GetViewUp=lambda: (0.0, 1.0, 0.0),
+            GetParallelProjection=lambda: False,
+            GetViewAngle=lambda: 30.0,
+        )
+        plotter = SimpleNamespace(window_size=(1920, 1080), camera=cam)
+        (scene, _, _), _ = self._generate(plotter=plotter)
+        main = scene.split("light_source {\n  <")[1].split(">")[0]
+        x, y, z = (float(v) for v in main.split(","))
+        assert x < 0 < y  # right of a camera that looks along +z is -x
+        assert z < -20.0  # behind the camera, not behind the molecule
+
+    def test_fresnel_reflection_has_an_ior(self):
+        (scene, _, _), _ = self._generate(bond_kinds=("SINGLE",))
+        assert scene.count("  interior { ior 1.5 }  //") == 2
 
     def test_wireframe_has_no_spheres(self):
         (scene, _, _), _ = self._generate(style="wireframe")
@@ -303,7 +330,7 @@ class TestPovraySceneAdditionalBranches:
             mol = _simple_mol([bt.SINGLE])
             mw = make_export_mw(settings={"background_color": None})
             scene, w, h = mod.generate_povray_scene(mol, mw)
-            assert "background { color rgb <0.310, 0.310, 0.310> }" in scene
+            assert "background { color srgb <0.310, 0.310, 0.310> }" in scene
 
     def test_uniform_bond_color_from_color_map(self):
         with povray_env() as mod:
@@ -313,7 +340,7 @@ class TestPovraySceneAdditionalBranches:
             mol = _simple_mol([bt.SINGLE])
             mw = make_export_mw(color_map={"bond_0": (10, 20, 30)})
             scene, w, h = mod.generate_povray_scene(mol, mw)
-            assert "color rgb <0.039, 0.078, 0.118>" in scene
+            assert "color srgb <0.039, 0.078, 0.118>" in scene
 
     def test_cpk_split_bond_color_from_color_map(self):
         with povray_env() as mod:
@@ -394,13 +421,13 @@ class TestPovrayNonDoubleTripleBondRegression:
         scene = self._scene((kind,))
         assert scene.count("cylinder {") == 1
         assert "// Bond 0 (fallback)" in scene
-        assert "color rgb <0.600, 0.600, 0.600>" in scene
+        assert "color srgb <0.600, 0.600, 0.600>" in scene
 
     @pytest.mark.parametrize("kind", ["DATIVE", "ZERO"])
     def test_uses_uniform_host_color(self, kind):
         scene = self._scene((kind,), color_map={"bond_0": (10, 20, 30)})
         assert scene.count("cylinder {") == 1
-        assert "color rgb <0.039, 0.078, 0.118>" in scene
+        assert "color srgb <0.039, 0.078, 0.118>" in scene
 
     @pytest.mark.parametrize("kind", ["DATIVE", "ZERO"])
     def test_uses_split_host_colors(self, kind):

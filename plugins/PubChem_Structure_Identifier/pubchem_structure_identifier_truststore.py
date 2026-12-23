@@ -30,7 +30,7 @@ from PySide6.QtCore import Qt
 
 # --- Metadata ---
 PLUGIN_NAME = "PubChem Structure Identifier (truststore)"
-PLUGIN_VERSION = "2026.10.19"
+PLUGIN_VERSION = "2026.12.24"
 PLUGIN_SUPPORTED_MOLEDITPY_VERSION = ">=5.0.0, <6.0.0"
 PLUGIN_AUTHOR = "HiroYokoyama"
 PLUGIN_DESCRIPTION = "Resolve chemical names and fetch molecular properties (Name, Formula, Weight) via PubChem."
@@ -82,7 +82,7 @@ class PubChemResolver:
             # (both in the request and the response JSON).
             url = f"{PubChemResolver.BASE_URL}/compound/name/{encoded_name}/property/SMILES/JSON"
 
-            with urllib.request.urlopen(url, context=PubChemResolver._create_ssl_context()) as response:
+            with urllib.request.urlopen(url, timeout=10, context=PubChemResolver._create_ssl_context()) as response:
                 if response.status != 200:
                     return None, f"HTTP Error: {response.status}"
 
@@ -120,7 +120,7 @@ class PubChemResolver:
             # 1. Get Common Name (Title)
             desc_url = f"{PubChemResolver.BASE_URL}/compound/inchikey/{inchikey}/description/JSON"
             try:
-                with urllib.request.urlopen(desc_url, context=PubChemResolver._create_ssl_context()) as response:
+                with urllib.request.urlopen(desc_url, timeout=10, context=PubChemResolver._create_ssl_context()) as response:
                     if response.status == 200:
                         data = json.loads(response.read().decode("utf-8"))
                         info_list = data.get("InformationList", {}).get(
@@ -138,7 +138,7 @@ class PubChemResolver:
             props_to_fetch = "MolecularFormula,MolecularWeight,IUPACName"
             prop_url = f"{PubChemResolver.BASE_URL}/compound/inchikey/{inchikey}/property/{props_to_fetch}/JSON"
 
-            with urllib.request.urlopen(prop_url, context=PubChemResolver._create_ssl_context()) as response:
+            with urllib.request.urlopen(prop_url, timeout=10, context=PubChemResolver._create_ssl_context()) as response:
                 if response.status != 200:
                     return None, f"HTTP Error: {response.status}"
 
@@ -207,6 +207,10 @@ class MoleculeDetailsDialog(QDialog):
         if "Mol. Weight" in self.details:
             html_parts.append(
                 f"<tr><th>Mol. Weight:</th><td>{escape(str(self.details['Mol. Weight']))} g/mol</td></tr>"
+            )
+        if "Source" in self.details:
+            html_parts.append(
+                f"<tr><th>Identified From:</th><td>{escape(str(self.details['Source']))}</td></tr>"
             )
         if "InChIKey" in self.details:
             html_parts.append(
@@ -300,6 +304,22 @@ def resolve_and_load(context):
         QMessageBox.critical(mw, "Import Error", f"Failed to load SMILES:\n{e}")
 
 
+def _choose_molecule(context, mw):
+    """``(molecule, where it comes from)``, the 2D drawing first.
+
+    The host keeps the old 3D molecule after a 2D edit until the next
+    conversion, so it is used only when there is no readable drawing.
+    """
+    # [DIRECT ACCESS] to the 2D drawing
+    data = getattr(getattr(mw, "state_manager", None), "data", None)
+    drawing = data.to_rdkit_mol() if data is not None else None
+    if drawing is not None:
+        return drawing, "2D drawing"
+    if getattr(data, "atoms", None):
+        return context.current_molecule, "3D structure (the 2D drawing could not be read)"
+    return context.current_molecule, "3D structure"
+
+
 def identify_current_molecule(context):
     """Callback for 'Identify Molecule' action"""
     mw = context.get_main_window()
@@ -309,7 +329,7 @@ def identify_current_molecule(context):
         return
 
     # Get Current Molecule
-    mol = context.current_molecule
+    mol, source = _choose_molecule(context, mw)
     if not mol:
         QMessageBox.warning(mw, "Error", "No valid molecule loaded to identify.")
         return
@@ -331,6 +351,7 @@ def identify_current_molecule(context):
     progress.close()
 
     if details:
+        details["Source"] = source
         dlg = MoleculeDetailsDialog(details, mw)
         dlg.exec()
     else:

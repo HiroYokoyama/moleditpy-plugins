@@ -24,7 +24,7 @@ from PySide6.QtCore import Qt
 from rdkit import Chem
 
 PLUGIN_NAME = "MOPAC Input Generator"
-PLUGIN_VERSION = "2026.11.14"
+PLUGIN_VERSION = "2026.12.24"
 PLUGIN_SUPPORTED_MOLEDITPY_VERSION = ">=5.0.0, <6.0.0"
 PLUGIN_AUTHOR = "HiroYokoyama"
 PLUGIN_DESCRIPTION = "Generates input files for MOPAC semi-empirical quantum chemistry calculations."
@@ -32,6 +32,9 @@ SETTINGS_FILE = os.path.join(os.path.dirname(__file__), "mopac_input_generator.j
 
 
 JOB_MANAGER_PLUGIN_NAME = "Job Manager"
+
+# First entry of the preset list: keep the settings as they are.
+NO_PRESET = "(none)"
 
 
 def find_job_manager(main_window):
@@ -240,7 +243,8 @@ class MopacSetupDialog(QDialog):
         elif "Single Point" in txt:
             self.keywords_edit.setText("PM7 1SCF")
         elif "Thermodynamics" in txt:
-            self.keywords_edit.setText("PM7 FORCE THERMO")
+            # OLDGEO: generate_content() writes the optimization before it
+            self.keywords_edit.setText("PM7 PRECISE OLDGEO FORCE THERMO")
         elif "Transition State" in txt:
             self.keywords_edit.setText("PM7 TS PRECISE")
         self.update_preview()
@@ -271,7 +275,7 @@ class MopacSetupDialog(QDialog):
             base_kw += " UHF"
 
         # Add Charge
-        kw_line = f"{base_kw} CHARGE={charge}"
+        kw_line = f" CHARGE={charge}"
 
         # Add NOSYM
         if self.chk_nosym.isChecked() and "NOSYM" not in tokens:
@@ -293,14 +297,28 @@ class MopacSetupDialog(QDialog):
         else:
             kw_line += f" MS={float(mult - 1) / 2.0}"
 
-        lines.append(kw_line)
-        lines.append(" ".join(self.title_edit.text().splitlines()))
-        lines.append(" ".join(self.comment_edit.text().splitlines()))
+        titles = [
+            " ".join(self.title_edit.text().splitlines()),
+            " ".join(self.comment_edit.text().splitlines()),
+        ]
+        # OLDGEO takes the geometry from the job before it in the same file, so
+        # an optimization with the same method goes first. MOPAC refuses FORCE
+        # when the gradient is above 10, as it is for most drawn geometries.
+        first_kw = base_kw
+        if "OLDGEO" in tokens:
+            first_kw = " ".join(
+                token
+                for token in base_kw.split()
+                if not token.upper().startswith(("OLDGEO", "FORCE", "THERMO"))
+            )
+        lines.append(first_kw + kw_line)
+        lines.extend(titles)
 
         # Geometry
         if self.mol:
             # Check for Single Point in keywords
-            is_single_point = "1SCF" in tokens
+            # GRADIENTS needs coordinates flagged as variables, also for 1SCF
+            is_single_point = "1SCF" in tokens and not tokens & {"GRADIENTS", "GRAD"}
             opt_flag = "0" if is_single_point else "1"
 
             conf = self.mol.GetConformer()
@@ -312,6 +330,9 @@ class MopacSetupDialog(QDialog):
                 lines.append(
                     f"{symbol: <3} {pos.x: >10.5f} {opt_flag} {pos.y: >10.5f} {opt_flag} {pos.z: >10.5f} {opt_flag}"
                 )
+
+        if "OLDGEO" in tokens:
+            lines.extend(["", base_kw + kw_line, *titles, ""])
 
         return "\n".join(lines)
 
@@ -400,6 +421,7 @@ class MopacSetupDialog(QDialog):
         current = self.preset_combo.currentText()
         self.preset_combo.blockSignals(True)
         self.preset_combo.clear()
+        self.preset_combo.addItem(NO_PRESET)
         self.preset_combo.addItems(sorted(self.presets_data.keys()))
 
         if current in self.presets_data:
@@ -436,7 +458,7 @@ class MopacSetupDialog(QDialog):
 
     def delete_preset(self):
         name = self.preset_combo.currentText()
-        if not name:
+        if name not in self.presets_data:
             return
 
         confirm = QMessageBox.question(self, "Confirm", f"Delete preset '{name}'?")

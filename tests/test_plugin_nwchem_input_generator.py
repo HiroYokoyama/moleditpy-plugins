@@ -109,7 +109,8 @@ class TestGenerateContent:
         with mock_optional_imports():
             mod = load_plugin(NWCHEM_PATH)
         return extract_function(NWCHEM_PATH, "NwchemSetupDialog", "generate_content",
-                                 extra_globals={"_scf_spin_lines": mod._scf_spin_lines, "XC_KEYWORDS": mod.XC_KEYWORDS})
+                                 extra_globals={"_scf_spin_lines": mod._scf_spin_lines, "XC_KEYWORDS": mod.XC_KEYWORDS,
+                                                "_basis_covers": mod._basis_covers})
 
     @pytest.mark.parametrize("functional,keywords", [
         ("pbe96", "xpbe96 cpbe96"), ("blyp", "becke88 lyp"),
@@ -180,6 +181,8 @@ class TestGenerateContent:
     def test_mol_atoms_written_with_coords(self):
         fn = self._fn()
         mol = FakeMol(["O", "H"], [(0.0, 0.0, 0.0), (0.96, 0.0, 0.0)])
+        for atom, z in zip(mol.atoms, [8, 1]):
+            atom.GetAtomicNum = lambda z=z: z
         content = fn(_make_self(mol=mol))
         assert any(l.strip().startswith("O") and "0.000000" in l for l in content.splitlines())
         assert any(l.strip().startswith("H") and "0.960000" in l for l in content.splitlines())
@@ -198,6 +201,41 @@ class TestGenerateContent:
         fn = self._fn()
         content = fn(_make_self(basis="cc-pvtz"))
         assert '  * library "cc-pvtz"' in content.splitlines()
+
+    @staticmethod
+    def _mol(**elements):
+        mol = FakeMol(list(elements), [(float(i), 0.0, 0.0) for i in range(len(elements))])
+        for atom, z in zip(mol.atoms, elements.values()):
+            atom.GetAtomicNum = lambda z=z: z
+        return mol
+
+    @pytest.mark.parametrize("basis", ["def2-svp", "def2-tzvp"])
+    def test_def2_writes_the_core_potential_of_heavy_elements(self, basis):
+        content = self._fn()(_make_self(basis=basis, mol=self._mol(H=1, I=53, Au=79)))
+        assert "\necp\n  Au library def2-ecp\n  I library def2-ecp\nend\n" in content
+
+    def test_all_electron_basis_of_iodine_has_no_core_potential(self):
+        content = self._fn()(_make_self(basis="6-311G**", mol=self._mol(H=1, I=53)))
+        assert "ecp" not in content.splitlines()
+
+    def test_light_elements_have_no_core_potential(self):
+        content = self._fn()(_make_self(basis="def2-svp", mol=self._mol(C=6, Br=35)))
+        assert "ecp" not in content.splitlines()
+
+    @pytest.mark.parametrize("basis, symbol, z", [
+        ("6-31G*", "I", 53), ("cc-pvdz", "I", 53), ("cc-pvtz", "K", 19),
+        ("6-311G**", "Fe", 26), ("def2-svp", "Gd", 64),
+    ])
+    def test_element_without_the_basis_set_is_refused(self, basis, symbol, z):
+        with pytest.raises(ValueError, match=f"basis set for {symbol}"):
+            self._fn()(_make_self(basis=basis, mol=self._mol(H=1, **{symbol: z})))
+
+    @pytest.mark.parametrize("basis, line", [
+        ("6-31G*", "basis"), ("6-311G**", "basis spherical"),
+        ("cc-pvdz", "basis spherical"), ("def2-svp", "basis spherical"),
+    ])
+    def test_spherical_or_cartesian_follows_the_definition(self, basis, line):
+        assert line in self._fn()(_make_self(basis=basis)).splitlines()
 
 
 # ---------------------------------------------------------------------------

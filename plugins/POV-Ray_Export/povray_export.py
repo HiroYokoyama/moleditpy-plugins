@@ -9,7 +9,7 @@ Exports molecular structures as POV-Ray scene files for high-quality ray-traced 
 import logging
 
 PLUGIN_NAME = "POV-Ray Export"
-PLUGIN_VERSION = "2026.11.20"
+PLUGIN_VERSION = "2026.12.24"
 PLUGIN_SUPPORTED_MOLEDITPY_VERSION = ">=5.0.0, <6.0.0"
 PLUGIN_AUTHOR = "HiroYokoyama"
 PLUGIN_DESCRIPTION = "Export molecular structures as POV-Ray scene files for professional ray-traced rendering"
@@ -70,6 +70,7 @@ def export_to_povray(context):
     except Exception as _e:  # noqa: BLE001 - path derivation falls back to a default name
         logging.warning("[povray_export.py:49] silenced: %s", _e)
 
+    default_name += ".pov"
     default_path = (
         os.path.join(default_dir, default_name) if default_dir else default_name
     )
@@ -88,6 +89,14 @@ def export_to_povray(context):
     # Ensure .pov extension
     if not file_path.lower().endswith(".pov"):
         file_path += ".pov"
+        # The dialog has checked the name without the extension only
+        if os.path.exists(file_path) and (
+            QMessageBox.question(
+                mw, "Replace File?", f"{file_path}\nalready exists. Replace it?"
+            )
+            != QMessageBox.StandardButton.Yes
+        ):
+            return
 
     try:
         # Generate and save the POV-Ray scene
@@ -100,6 +109,14 @@ def export_to_povray(context):
             f"POV-Ray scene exported to {file_path}", 3000
         )
 
+        unknown_style = _base_style(mw)[1]
+        style_note = (
+            f"\n\nThe 3D style '{unknown_style}' cannot be exported; "
+            "ball and stick was written instead."
+            if unknown_style
+            else ""
+        )
+
         # Show success message with instructions
         QMessageBox.information(
             mw,
@@ -110,7 +127,8 @@ def export_to_povray(context):
             "2. Open the .pov file in POV-Ray\n"
             "3. IMPORTANT: Select your resolution (e.g., 1920x1080 or better) from the dropdown menu in the top-left area of the POV-Ray window.\n\n"
             "Or use command line for recommended high quality:\n"
-            f"povray +W{exp_w} +H{exp_h} +A0.01 +AM2 +R3 {os.path.basename(file_path)}",
+            f"povray +W{exp_w} +H{exp_h} +A0.01 +AM2 +R3 \"{os.path.basename(file_path)}\""
+            + style_note,
         )
 
     except Exception as e:
@@ -118,6 +136,71 @@ def export_to_povray(context):
             mw, "Export Failed", f"Failed to export POV-Ray scene:\n{str(e)}"
         )
         PLUGIN_CONTEXT.show_status_message(f"Export failed: {e}", 3000)
+
+
+BASE_STYLES = ("ball_and_stick", "cpk", "wireframe", "stick")
+
+
+def _base_style(mw):
+    """``(base style, name)`` of the active 3D style; the name only if unknown."""
+    raw = str(
+        getattr(getattr(mw, "view_3d_manager", None), "current_3d_style", None)
+        or "ball_and_stick"
+    )
+    # "Ball & Stick (Advanced Rendering)" draws the base style before the brackets
+    words = raw.split("(")[0].lower().replace("&", " and ").replace("_", " ").split()
+    name = "_".join(words)
+    return (name, None) if name in BASE_STYLES else ("ball_and_stick", raw)
+
+
+def _host_colors_are_current(mw, conf, n_atoms):
+    """Whether the host's last own drawing was made for these coordinates.
+
+    A 3D style of another plugin can leave the colors of an earlier molecule.
+    """
+    import numpy as np
+
+    glyphs = getattr(getattr(mw, "view_3d_manager", None), "glyph_source", None)
+    if glyphs is None:
+        return True
+    drawn = np.asarray(getattr(glyphs, "points", ()), dtype=float)
+    if drawn.shape != (n_atoms, 3):
+        return False
+    now = [conf.GetAtomPosition(i) for i in range(n_atoms)]
+    return np.allclose(drawn, [(p.x, p.y, p.z) for p in now], atol=1e-3)
+
+
+def _aromatic_circles(mol, conf, settings, style, bond_radius, atom_color):
+    """``(center, normal, radius, tube, color)`` per aromatic ring, as the host draws them."""
+    import numpy as np
+
+    if settings.get("display_kekule_3d", False) or not settings.get(
+        "display_aromatic_circles_3d", False
+    ):
+        return []
+    tube = bond_radius * settings.get("aromatic_torus_thickness_factor", 0.6)
+    circles = []
+    for ring in mol.GetRingInfo().AtomRings():
+        if not all(mol.GetAtomWithIdx(i).GetIsAromatic() for i in ring):
+            continue
+        points = np.array([list(conf.GetAtomPosition(i)) for i in ring])
+        center = points.mean(axis=0)
+        normal = np.cross(points[1] - points[0], points[2] - points[0])
+        length = np.linalg.norm(normal)
+        normal = normal / length if length > 0 else np.array([0.0, 0.0, 1.0])
+        radius = np.linalg.norm(points - center, axis=1).mean() * 0.55
+        if style == "ball_and_stick" and not settings.get(
+            "ball_stick_use_cpk_bond_color", False
+        ):
+            from PySide6.QtGui import QColor
+
+            q = QColor(settings.get("ball_stick_bond_color", "#7F7F7F"))
+            color = (q.redF(), q.greenF(), q.blueF())
+        else:
+            symbols = [mol.GetAtomWithIdx(i).GetSymbol() for i in ring]
+            color = atom_color(ring[symbols.index(max(symbols, key=symbols.count))])
+        circles.append((center, normal, float(radius), float(tube), color))
+    return circles
 
 
 def _calculate_double_bond_offset(mol, bond, conf):
@@ -197,19 +280,29 @@ def generate_povray_scene(mol, mw):
         if hasattr(mw, "view_3d_manager")
         else {}
     )
-    current_style = (
-        getattr(mw.view_3d_manager, "current_3d_style", "ball_and_stick")
-        if hasattr(mw, "view_3d_manager")
-        else "ball_and_stick"
-    )
+    colors_are_current = _host_colors_are_current(mw, conf, mol.GetNumAtoms())
+    if not colors_are_current:
+        color_map = {}
+    current_style, unknown_style = _base_style(mw)
     settings = (
         getattr(mw.init_manager, "settings", {}) if hasattr(mw, "init_manager") else {}
     )
 
+    # Kekulize if enabled in settings, as the host does for its 3D view
+    if settings.get("display_kekule_3d", False):
+        try:
+            kekulized = Chem.Mol(mol)
+            Chem.Kekulize(kekulized, clearAromaticFlags=True)
+            mol = kekulized
+        except (RuntimeError, AttributeError, TypeError, ValueError) as _e:
+            logging.warning("Kekulize failed; aromatic bonds are kept: %s", _e)
+
     # Get actual atom radii from the glyph source if available
     actual_radii = None
     if (
-        hasattr(mw, "view_3d_manager")
+        colors_are_current
+        and not unknown_style
+        and hasattr(mw, "view_3d_manager")
         and hasattr(mw.view_3d_manager, "glyph_source")
         and mw.view_3d_manager.glyph_source is not None
     ):
@@ -361,6 +454,7 @@ def generate_povray_scene(mol, mw):
     lines = []
 
     # Header
+    lines.append("#version 3.7;")
     lines.append("// POV-Ray Scene File")
     lines.append(f"// Generated from MoleditPy - {PLUGIN_NAME} v{PLUGIN_VERSION}")
     lines.append("// Molecular structure with atoms and bonds")
@@ -379,6 +473,7 @@ def generate_povray_scene(mol, mw):
     lines.append('#include "textures.inc"')
     lines.append('#include "finish.inc"')
     lines.append('#include "rad_def.inc"')
+    lines.append('#include "transforms.inc"')
     lines.append("")
 
     lines.append("global_settings {")
@@ -393,7 +488,7 @@ def generate_povray_scene(mol, mw):
 
     # Background and Environment
     lines.append(
-        f"background {{ color rgb <{bg_rgb[0]:.3f}, {bg_rgb[1]:.3f}, {bg_rgb[2]:.3f}> }}"
+        f"background {{ color srgb <{bg_rgb[0]:.3f}, {bg_rgb[1]:.3f}, {bg_rgb[2]:.3f}> }}"
     )
     lines.append("")
 
@@ -406,13 +501,13 @@ def generate_povray_scene(mol, mw):
     lines.append("    turbulence 0.6")
     lines.append("    color_map {")
     lines.append(
-        f"      [0.0 color rgb <{bg_rgb[0] * 0.95:.3f}, {bg_rgb[1] * 0.95:.3f}, {bg_rgb[2] * 0.95:.3f}>]"
+        f"      [0.0 color srgb <{bg_rgb[0] * 0.95:.3f}, {bg_rgb[1] * 0.95:.3f}, {bg_rgb[2] * 0.95:.3f}>]"
     )
     lines.append(
-        f"      [0.5 color rgb <{bg_rgb[0]:.3f}, {bg_rgb[1]:.3f}, {bg_rgb[2]:.3f}>]"
+        f"      [0.5 color srgb <{bg_rgb[0]:.3f}, {bg_rgb[1]:.3f}, {bg_rgb[2]:.3f}>]"
     )
     lines.append(
-        f"      [1.0 color rgb <{min(1.0, bg_rgb[0] * 1.05):.3f}, {min(1.0, bg_rgb[1] * 1.05):.3f}, {min(1.0, bg_rgb[2] * 1.05):.3f}>]"
+        f"      [1.0 color srgb <{min(1.0, bg_rgb[0] * 1.05):.3f}, {min(1.0, bg_rgb[1] * 1.05):.3f}, {min(1.0, bg_rgb[2] * 1.05):.3f}>]"
     )
     lines.append("    }")
     lines.append("    scale 0.5")
@@ -434,9 +529,13 @@ def generate_povray_scene(mol, mw):
         lines.append(f"  right -x*{s * 2}*image_width/image_height")
     else:
         lines.append("  perspective")
-        lines.append(f"  angle {camera_data['angle']}")
         # Use negative x for right vector to match VTK's right-handed system
         lines.append("  right -x*image_width/image_height")
+        # VTK's angle is vertical, POV-Ray's is horizontal
+        lines.append(
+            f"  angle 2*degrees(atan2(tan(radians({camera_data['angle']}/2))"
+            "*image_width/image_height, 1))"
+        )
 
     lines.append(f"  location <{loc[0]:.4f}, {loc[1]:.4f}, {loc[2]:.4f}>")
     lines.append(f"  look_at <{look[0]:.4f}, {look[1]:.4f}, {look[2]:.4f}>")
@@ -446,12 +545,22 @@ def generate_povray_scene(mol, mw):
 
     # Lighting
     # We'll use a main area light for soft shadows and some fill lights
+    # The lights follow the camera, like the one of the main window
     light_dist = max_dist * 5
+    back = np.array(loc, dtype=float) - np.array(look, dtype=float)
+    side = np.cross(np.array(sky, dtype=float), back)
+    if np.linalg.norm(side) > 1e-6:
+        back /= np.linalg.norm(back)
+        side /= np.linalg.norm(side)
+    else:
+        back, side = np.array([0.0, 0.0, 1.0]), np.array([1.0, 0.0, 0.0])
+    above = np.cross(back, side)
+    main_light = np.array(loc) + light_dist * (side + above + back)
+    fill_light = np.array(loc) - light_dist * (side + back)
+    rim_light = np.array(look) - light_dist * (above + back)
     lines.append("// High-quality Area Light")
     lines.append("light_source {")
-    lines.append(
-        f"  <{loc[0] + light_dist}, {loc[1] + light_dist}, {loc[2] + light_dist}>"
-    )
+    lines.append("  <{:.4f}, {:.4f}, {:.4f}>".format(*main_light))
     lines.append("  color rgb <1.0, 1.0, 1.0>")
     lines.append("  area_light <5, 0, 0>, <0, 5, 0>, 5, 5")
     lines.append("  adaptive 1")
@@ -462,7 +571,7 @@ def generate_povray_scene(mol, mw):
 
     lines.append("// Fill light")
     lines.append("light_source {")
-    lines.append(f"  <{loc[0] - light_dist}, {loc[1]}, {loc[2] - light_dist}>")
+    lines.append("  <{:.4f}, {:.4f}, {:.4f}>".format(*fill_light))
     lines.append("  color rgb <0.3, 0.3, 0.3>")
     lines.append("  shadowless")
     lines.append("}")
@@ -470,7 +579,7 @@ def generate_povray_scene(mol, mw):
 
     lines.append("// Back light for rim highlights")
     lines.append("light_source {")
-    lines.append(f"  <{look[0]}, {look[1] - light_dist}, {look[2] - light_dist}>")
+    lines.append("  <{:.4f}, {:.4f}, {:.4f}>".format(*rim_light))
     lines.append("  color rgb <0.2, 0.2, 0.2>")
     lines.append("  shadowless")
     lines.append("}")
@@ -650,10 +759,11 @@ def generate_povray_scene(mol, mw):
             lines.append(f"  <{pos[0]:.4f}, {pos[1]:.4f}, {pos[2]:.4f}>, {radius:.4f}")
             lines.append("  texture {")
             lines.append(
-                f"    pigment {{ color rgb <{color[0]:.3f}, {color[1]:.3f}, {color[2]:.3f}> }}"
+                f"    pigment {{ color srgb <{color[0]:.3f}, {color[1]:.3f}, {color[2]:.3f}> }}"
             )
             lines.append("    finish { AtomFinish }")
             lines.append("  }")
+            lines.append("  interior { ior 1.5 }  // used by the fresnel reflection")
             lines.append("}")
             lines.append("")
     # Always populate atom_positions for bonds
@@ -690,7 +800,7 @@ def generate_povray_scene(mol, mw):
                 lines.append(f"  {radius:.4f}")
                 lines.append("  texture {")
                 lines.append(
-                    f"    pigment {{ color rgb <{rgb[0]:.3f}, {rgb[1]:.3f}, {rgb[2]:.3f}> }}"
+                    f"    pigment {{ color srgb <{rgb[0]:.3f}, {rgb[1]:.3f}, {rgb[2]:.3f}> }}"
                 )
                 lines.append("    finish { BondFinish }")
                 lines.append("  }")
@@ -885,6 +995,32 @@ def generate_povray_scene(mol, mw):
             bond_counter += 1
         lines.append("")
 
+    def atom_color(idx):
+        if f"atom_{idx}" in color_map:
+            return tuple(c / 255.0 for c in color_map[f"atom_{idx}"])
+        return cpk_colors.get(mol.GetAtomWithIdx(idx).GetSymbol(), (0.8, 0.8, 0.8))
+
+    circles = _aromatic_circles(
+        mol, conf, settings, current_style, cyl_radius, atom_color
+    )
+    for i, (center, normal, radius, tube, color) in enumerate(circles):
+        lines.append(f"// Aromatic ring {i}")
+        lines.append("torus {")
+        lines.append(f"  {radius:.4f}, {tube:.4f}")
+        lines.append("  texture {")
+        lines.append(
+            f"    pigment {{ color srgb <{color[0]:.3f}, {color[1]:.3f}, {color[2]:.3f}> }}"
+        )
+        lines.append("    finish { BondFinish }")
+        lines.append("  }")
+        # POV-Ray's torus lies in the xz plane
+        lines.append(
+            "  Reorient_Trans(y, <{:.6f}, {:.6f}, {:.6f}>)".format(*normal)
+        )
+        lines.append("  translate <{:.4f}, {:.4f}, {:.4f}>".format(*center))
+        lines.append("}")
+        lines.append("")
+
     # Optional reflecting floor (commented out by default to avoid "molecular shadow")
     lines.append("// Optional reflecting floor (uncomment to enable)")
     lines.append("/*")
@@ -892,7 +1028,7 @@ def generate_povray_scene(mol, mw):
     lines.append(f"  y, {center_y - max_dist - 2}")
     lines.append("  texture {")
     lines.append(
-        f"    pigment {{ color rgb <{bg_rgb[0] * 0.8:.3f}, {bg_rgb[1] * 0.8:.3f}, {bg_rgb[2] * 0.8:.3f}> }}"
+        f"    pigment {{ color srgb <{bg_rgb[0] * 0.8:.3f}, {bg_rgb[1] * 0.8:.3f}, {bg_rgb[2] * 0.8:.3f}> }}"
     )
     lines.append("    finish { ")
     lines.append("      ambient 0.1 diffuse 0.6 ")
@@ -900,6 +1036,7 @@ def generate_povray_scene(mol, mw):
     lines.append("      conserve_energy")
     lines.append("    }")
     lines.append("  }")
+    lines.append("  interior { ior 1.5 }")
     lines.append("}")
     lines.append("*/")
     lines.append("")

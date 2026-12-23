@@ -7,6 +7,8 @@ from __future__ import annotations
 from pathlib import Path
 from unittest.mock import MagicMock
 
+import pytest
+
 from conftest import load_plugin, make_context, mock_optional_imports
 
 PLUGINS_DIR = Path(__file__).resolve().parents[1] / "plugins"
@@ -47,36 +49,27 @@ class TestDummyAtomMode:
 
 
 class TestDummyAtomChemPatch:
-    """initialize() wraps Chem.Atom so '*' maps to atomic number 0 while all
-    other symbols pass through to the previous constructor."""
+    """initialize() registers the colour of '*' and leaves RDKit alone."""
 
-    def _initialized_mod(self):
-        ctx = make_context()
-        mod = load_plugin(PLUGINS_DIR / "Dummy_Atom_Mode" / "dummy_atom_mode.py")
-        original = MagicMock(name="previous_Atom")
-        mod.Chem = MagicMock()
-        mod.Chem.Atom = original
-        del mod.Chem._original_Atom  # force the guard branch to store it
-        mod.initialize(ctx)
-        return mod, ctx, original
-
-    def test_star_symbol_maps_to_atomic_number_zero(self):
+    def test_rdkit_atom_class_is_not_replaced(self):
+        """Regression: Chem.Atom became a function, without Chem.Atom.NOATOM."""
         with mock_optional_imports():
-            mod, ctx, original = self._initialized_mod()
-            # initialize() stored the pre-patch constructor as _original_Atom,
-            # so '*' must reach it as atomic number 0, not as a string.
-            mod.Chem.Atom("*")
-            original.assert_called_once_with(0)
+            import rdkit.Chem as chem  # the same mocked module the plugin sees
 
-    def test_regular_symbol_passes_through(self):
-        with mock_optional_imports():
-            mod, ctx, original = self._initialized_mod()
-            mod.Chem.Atom("C")
-            original.assert_called_once_with("C")
+            original = chem.Atom
+            mod = load_plugin(DUMMY_PATH)
+            mod.initialize(make_context())
+            assert chem.Atom is original
+
+    def test_real_rdkit_reads_the_star_symbol(self):
+        chem = pytest.importorskip("rdkit.Chem")
+        assert chem.Atom("*").GetAtomicNum() == 0
 
     def test_cpk_colors_registered_for_star(self):
         with mock_optional_imports():
-            mod, ctx, _ = self._initialized_mod()
+            ctx = make_context()
+            mod = load_plugin(DUMMY_PATH)
+            mod.initialize(ctx)
             mod.CPK_COLORS.__setitem__.assert_any_call("*", mod.QColor.return_value)
             mod.CPK_COLORS_PV.__setitem__.assert_any_call("*", [0.5, 0.5, 0.5])
 

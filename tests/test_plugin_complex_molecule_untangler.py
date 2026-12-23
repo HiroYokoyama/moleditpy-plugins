@@ -80,7 +80,7 @@ class _FakeWorkMol:
         self.conf = MagicMock(name="conf")
 
     def GetSubstructMatches(self, patt):
-        return self.matches
+        return () if patt.startswith("[CX3]") else self.matches
 
     def GetAtomWithIdx(self, idx):
         neighbors = {1: [0, 2], 2: [1, 3]}
@@ -96,7 +96,7 @@ def _untangle_env(work_mol, energies, props_ok=True, ff=None):
 
     chem = MagicMock()
     chem.Mol.return_value = work_mol
-    chem.MolFromSmarts.return_value = "SMARTS"
+    chem.MolFromSmarts.side_effect = lambda smarts: smarts
 
     if ff is None:
         ff = MagicMock()
@@ -276,12 +276,24 @@ class TestOnFinished:
         ctx = MagicMock()
         self_stub = SimpleNamespace(
             btn_run=MagicMock(), pbar=MagicMock(), context=ctx,
+            target_mol=ctx.current_mol,
         )
         fn(self_stub, "NEWMOL", "Processed 3 bonds.")
         assert ctx.current_mol == "NEWMOL"
         ctx.refresh_3d_view.assert_called_once()
         ctx.push_undo_checkpoint.assert_called_once()
         self_stub.btn_run.setEnabled.assert_called_once_with(True)
+
+    def test_result_is_not_put_over_another_molecule(self):
+        fn = self._fn()
+        ctx = MagicMock()
+        ctx.current_mol = "LOADED_MEANWHILE"
+        self_stub = SimpleNamespace(
+            btn_run=MagicMock(), pbar=MagicMock(), context=ctx, target_mol="OLDMOL",
+        )
+        fn(self_stub, "NEWMOL", "Processed 3 bonds.")
+        assert ctx.current_mol == "LOADED_MEANWHILE"
+        ctx.push_undo_checkpoint.assert_not_called()
 
     def test_failure_does_not_touch_context(self):
         fn = self._fn()

@@ -12,6 +12,7 @@ from __future__ import annotations
 import contextlib
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
@@ -2075,3 +2076,102 @@ class TestBondPreviewAtomLabels:
         win._on_plotter_hover(60, 60, widget)
         # The first pick stays labelled when the pointer leaves the target.
         assert win._picked_atoms == {"Atom 1": 0}
+
+
+class TestEditsNextToAromaticRingsAndMetals:
+    @pytest.fixture
+    def edit(self, qapp, monkeypatch):
+        windows = []
+        self.warnings = []
+        monkeypatch.setattr(
+            _bondrn.QMessageBox,
+            "warning",
+            staticmethod(lambda *args, **kwargs: self.warnings.append(args)),
+        )
+
+        def _open(mol, constraints=()):
+            ctx = _real_ctx(mol=mol)
+            w = _bondrn.BondEditorWindow(context=ctx)
+            ctx.get_main_window.return_value = SimpleNamespace(
+                edit_3d_manager=SimpleNamespace(constraints_3d=list(constraints))
+            )
+            windows.append(w)
+            return w
+
+        yield _open
+        for w in windows:
+            w.update_timer.stop()
+            w.destroy()
+
+    @staticmethod
+    def _embedded(smiles):
+        from rdkit.Chem import AllChem
+
+        mol = _Chem.AddHs(_Chem.MolFromSmiles(smiles))
+        assert AllChem.EmbedMolecule(mol, randomSeed=7) == 0
+        for atom in mol.GetAtoms():
+            atom.SetNoImplicit(True)
+        return mol
+
+    def test_type_change_keeps_the_bond_orders_of_the_rings(self, edit):
+        """Regression: C-O to Double made every ring of the molecule saturated."""
+        mol = self._embedded("Oc1ccc(cc1)-c1ccccc1")
+        w = edit(mol)
+        bond = mol.GetBondBetweenAtoms(0, 1)
+        row = next(
+            r
+            for r in range(w.table.rowCount())
+            if set(w._row_bond_atoms(r)) == {bond.GetBeginAtomIdx(), bond.GetEndAtomIdx()}
+        )
+        w.on_type_changed(row, "Double")
+        after = w.context.current_molecule
+        assert after.GetBondBetweenAtoms(0, 1).GetBondType() == _Chem.BondType.DOUBLE
+        # three in each ring and the new C=O: no bond order is lost
+        orders = [b.GetBondType() for b in after.GetBonds()]
+        assert orders.count(_Chem.BondType.DOUBLE) == 7
+        assert sum(a.GetNumRadicalElectrons() for a in after.GetAtoms()) == 0
+        assert "RDKit does not accept" in w.context.show_status_message.call_args[0][0]
+
+    def test_estimate_with_a_wrong_charge_says_bonds_are_single(self, edit):
+        """Regression: reported as a success although the double bonds were lost."""
+        mol = self._embedded("CC(=O)[O-]")
+        for atom in mol.GetAtoms():
+            atom.SetFormalCharge(0)
+        mol.SetIntProp("_xyz_charge", 3)
+        w = edit(mol)
+
+        def _bonds(rw):
+            for b, e in ((0, 1), (1, 2), (1, 3), (0, 4), (0, 5), (0, 6)):
+                rw.AddBond(b, e, _Chem.BondType.SINGLE)
+            return 6
+
+        w.context.get_main_window().io_manager = SimpleNamespace(
+            estimate_bonds_from_distances=_bonds
+        )
+        w.estimate_from_coordinates()
+        assert "single" in w.context.show_status_message.call_args[0][0]
+        assert "+3" in self.warnings[0][2]
+
+    @pytest.mark.parametrize("ligand", ["O", "N"])
+    def test_adjust_h_keeps_hydrogens_of_a_coordinated_ligand(self, edit, ligand):
+        rw = _Chem.RWMol(self._embedded(ligand))
+        n_atoms = rw.GetNumAtoms()
+        metal = rw.AddAtom(_Chem.Atom(30))
+        rw.GetAtomWithIdx(metal).SetNoImplicit(True)
+        rw.AddBond(0, metal, _Chem.BondType.SINGLE)
+        rw.GetConformer().SetAtomPosition(metal, _Point3D(0.0, 0.0, 2.1))
+        rw.UpdatePropertyCache(strict=False)
+        w = edit(rw.GetMol())
+        w.adjust_hydrogens()
+        assert w.context.current_molecule.GetNumAtoms() == n_atoms + 1
+
+    def test_constraints_follow_hydrogens_removed_by_adjust(self, edit):
+        rw = _Chem.RWMol(self._embedded("CC"))
+        rw.GetAtomWithIdx(0).SetAtomicNum(7)  # now has one H too many
+        rw.UpdatePropertyCache(strict=False)
+        last = rw.GetNumAtoms() - 1
+        w = edit(rw.GetMol(), [["Distance", [1, last], 1.1]])
+        w.adjust_hydrogens()
+        manager = w.context.get_main_window().edit_3d_manager
+        assert manager.constraints_3d == [["Distance", [1, last - 1], 1.1]]
+        assert "+0, -1" in w.context.show_status_message.call_args[0][0]

@@ -23,7 +23,7 @@ from functools import partial
 
 
 PLUGIN_NAME = "Bond Editor"
-PLUGIN_VERSION = "2026.12.23"
+PLUGIN_VERSION = "2026.12.24"
 PLUGIN_SUPPORTED_MOLEDITPY_VERSION = ">=5.0.0, <6.0.0"
 PLUGIN_AUTHOR = "HiroYokoyama"
 PLUGIN_DESCRIPTION = (
@@ -99,10 +99,12 @@ def sanitize_or_clear_aromaticity(rw):
     longer in one. UpdatePropertyCache does not clear those flags, so the
     molecule commits looking valid and only blows up later, in MolToMolBlock or
     MMFF atom typing, far from the edit that caused it.
+
+    Returns False if the first pass failed, so the caller can tell the user.
     """
     try:
         Chem.SanitizeMol(rw)
-        return
+        return True
     except (RuntimeError, AttributeError, ValueError) as _e:
         logging.warning(
             "[%s] sanitize failed, clearing aromaticity: %s", PLUGIN_NAME, _e
@@ -122,6 +124,63 @@ def sanitize_or_clear_aromaticity(rw):
             Chem.GetSSSR(rw)
         except (RuntimeError, AttributeError, ValueError) as _e2:
             logging.warning("[%s] property cache fallback: %s", PLUGIN_NAME, _e2)
+    return False
+
+
+# Added to the status message when sanitize_or_clear_aromaticity had to fall back.
+_CHECK_BONDING = " RDKit does not accept the bonding: check bonds and hydrogens."
+
+
+def renumber_constraints(context, old_to_new):
+    """Give the host's 3D constraints the new atom numbers.
+
+    The host stores them by atom number and does not follow an edit made here.
+    Constraints on a deleted atom are dropped; returns how many.
+    """
+    manager = getattr(context.get_main_window(), "edit_3d_manager", None)
+    constraints = getattr(manager, "constraints_3d", None)
+    if not isinstance(constraints, list) or not constraints:
+        return 0
+    kept = [
+        [kind, [old_to_new[i] for i in atoms], *rest]
+        for kind, atoms, *rest in constraints
+        if all(i in old_to_new for i in atoms)
+    ]
+    manager.constraints_3d = kept
+    return len(constraints) - len(kept)
+
+
+def constraints_note(dropped):
+    """Text for the status message about dropped constraints."""
+    return f" {dropped} 3D constraint(s) on deleted atoms removed." if dropped else ""
+
+
+def numbers_after_removal(num_atoms, removed):
+    """{old index: new index} of the atoms left when *removed* are deleted."""
+    gone = set(removed)
+    left = [i for i in range(num_atoms) if i not in gone]
+    return {old: new for new, old in enumerate(left)}
+
+
+# Atomic numbers of the non-metals and metalloids
+_NON_METALS = frozenset(
+    (1, 2, *range(5, 11), *range(14, 19), *range(32, 37), *range(51, 55), 85, 86)
+)
+
+
+def valence_without_metals(atom):
+    """Sum of bond orders, without the bonds to metals.
+
+    The O of coordinated water has a metal-oxygen bond besides its two O-H
+    bonds; counted as valence, it made one H look like one too many.
+    """
+    total = sum(
+        bond.GetBondTypeAsDouble()
+        for bond in atom.GetBonds()
+        if bond.GetOtherAtom(atom).GetAtomicNum() in _NON_METALS
+        or atom.GetAtomicNum() not in _NON_METALS
+    )
+    return round(total)
 
 
 # A detached hydrogen closer than this to a heavy atom is the one a bond
@@ -829,7 +888,7 @@ class BondEditorWindow(QWidget):
                 continue
             if num in (7, 8, 15, 16):
                 allowed += atom.GetFormalCharge()
-            valence = round(sum(b.GetBondTypeAsDouble() for b in atom.GetBonds()))
+            valence = valence_without_metals(atom)
             excess = valence - allowed
             if excess <= 0:
                 continue
@@ -863,7 +922,7 @@ class BondEditorWindow(QWidget):
                 rw.RemoveAtom(idx)
 
             reopen_hydrogen_valence(rw, range(rw.GetNumAtoms()))
-            sanitize_or_clear_aromaticity(rw)
+            clean = sanitize_or_clear_aromaticity(rw)
 
             new_mol = Chem.AddHs(rw, addCoords=True)
             added = new_mol.GetNumAtoms() - (mol.GetNumAtoms() - len(removed))
@@ -872,8 +931,15 @@ class BondEditorWindow(QWidget):
                 self.context.show_status_message("Hydrogens are already explicit.")
                 return
 
+            dropped = renumber_constraints(
+                self.context, numbers_after_removal(mol.GetNumAtoms(), removed)
+            )
             self._set_molecule(new_mol)
-            self.context.show_status_message("Hydrogens adjusted.")
+            self.context.show_status_message(
+                f"Hydrogens adjusted: +{max(added, 0)}, -{len(removed)}."
+                + constraints_note(dropped)
+                + ("" if clean else _CHECK_BONDING)
+            )
         except (RuntimeError, ValueError, AttributeError) as e:
             logging.exception("[bond_editor] Failed to adjust hydrogens: %s", e)
             QMessageBox.critical(self, "Error", f"Failed to adjust hydrogens: {str(e)}")
@@ -897,6 +963,7 @@ class BondEditorWindow(QWidget):
                 charge = 0
 
         applied = False
+        bond_orders = True
         candidate = Chem.RWMol(mol)
         try:
             from rdkit.Chem import rdDetermineBonds
@@ -925,6 +992,7 @@ class BondEditorWindow(QWidget):
                         )
                     mw.io_manager.estimate_bonds_from_distances(candidate)
                     applied = True
+                    bond_orders = False
                 except (RuntimeError, ValueError, AttributeError, TypeError) as exc:
                     logging.warning(
                         "[bond_editor] estimate_bonds_from_distances failed: %s", exc
@@ -936,7 +1004,18 @@ class BondEditorWindow(QWidget):
             )
             return
 
-        self._commit(candidate, "Estimated bonds from coordinates.")
+        if bond_orders:
+            self._commit(candidate, "Estimated bonds from coordinates.")
+            return
+        self._commit(candidate, "Estimated bonds from distances: single bonds only.")
+        QMessageBox.warning(
+            self,
+            PLUGIN_NAME,
+            f"RDKit found no bond orders for total charge {charge:+d}, so all bonds "
+            "are now single bonds from interatomic distances.\n\n"
+            "If the charge is wrong, undo this step, set the charge (for example "
+            "with Charge Editor) and estimate the bonds again.",
+        )
 
     def estimate_bonds(self):
         """Estimate bonds and bond orders from 3D coordinates."""
@@ -1284,8 +1363,9 @@ class BondEditorWindow(QWidget):
             sanitize = not (
                 hasattr(self, "kekulize_btn") and self.kekulize_btn.isChecked()
             )
+        clean = True
         if sanitize:
-            sanitize_or_clear_aromaticity(rw)
+            clean = sanitize_or_clear_aromaticity(rw)
         else:
             try:
                 Chem.SanitizeMol(
@@ -1294,9 +1374,10 @@ class BondEditorWindow(QWidget):
                     ^ Chem.SanitizeFlags.SANITIZE_SETAROMATICITY,
                 )
             except (RuntimeError, ValueError):
+                clean = False
                 rw.UpdatePropertyCache(strict=False)
         self._set_molecule(rw.GetMol())
-        self.context.show_status_message(message)
+        self.context.show_status_message(message + ("" if clean else _CHECK_BONDING))
 
     def _set_molecule(self, new_mol):
         """Hand an edited molecule to the host and record an undo step.
@@ -1408,7 +1489,7 @@ class BondEditorWindow(QWidget):
         if not mol or not pair:
             return
         try:
-            rw = Chem.RWMol(mol)
+            rw = self._prepare_rw_for_edit(mol)
             bond = rw.GetBondBetweenAtoms(pair[0], pair[1])
             if bond is None:
                 return

@@ -234,6 +234,51 @@ class TestSync:
         finally:
             d.done(0)
 
+    @pytest.mark.parametrize("atoms, formula, hint", [
+        ({}, "C7H8", ""), ({0: {}}, "", "The 2D drawing could not be read"),
+    ])
+    def test_structure_without_a_drawing(self, qapp, monkeypatch, atoms, formula, hint):
+        """A 3D-only molecule is used as it is; an unreadable drawing is reported."""
+        monkeypatch.setattr(ea, "rdMolDescriptors", _FakeRDMolDescriptors)
+        monkeypatch.setattr(ea, "Chem", SimpleNamespace(
+            GetPeriodicTable=_FakePT, AddHs=lambda mol: SimpleNamespace(formula="C7H16")
+        ))
+        mw = QWidget()
+        mw.state_manager = SimpleNamespace(
+            data=SimpleNamespace(atoms=atoms, to_rdkit_mol=lambda: None)
+        )
+        d = ea.ElementalAnalysisDialog(
+            _context(mol=SimpleNamespace(formula="C7H8"), main_window=mw)
+        )
+        try:
+            assert d.use_2d_check.isChecked()
+            assert d.formula_input.text() == formula
+            assert d.formula_input.placeholderText() == hint
+        finally:
+            d.done(0)
+
+    @pytest.mark.parametrize("written, formula", [
+        ("C5H5*2N", "C5H5N"), ("CH3O[1*]3", "CH3O"), ("CH3*2O-", "CH3O-"),
+    ])
+    def test_dummy_atoms_are_left_out(self, qapp, fake_chem, written, formula):
+        mol = SimpleNamespace(formula=written)
+        d = ea.ElementalAnalysisDialog(_context(mol=mol, main_window=QWidget()))
+        try:
+            assert d.formula_input.text() == formula
+        finally:
+            d.done(0)
+
+    def test_picture_is_left_out_when_sync_is_off(self, qapp, fake_chem):
+        ctx = _context(mol=SimpleNamespace(formula="CH4"), main_window=QWidget())
+        ctx.scene = MagicMock()
+        d = ea.ElementalAnalysisDialog(ctx)
+        try:
+            d.formula_input.textEdited.emit("C2H6")
+            assert d._molecule_image_b64() == ("", 0, 0)
+            ctx.scene.items.assert_not_called()
+        finally:
+            d.done(0)
+
     def test_manual_edit_turns_sync_off(self, qapp, fake_chem):
         mol = SimpleNamespace(formula="CH4")
         mw = QWidget()

@@ -16,7 +16,7 @@ import logging
 import math
 
 PLUGIN_NAME = "Step Optimizer"
-PLUGIN_VERSION = "2026.10.19"
+PLUGIN_VERSION = "2026.12.24"
 PLUGIN_SUPPORTED_MOLEDITPY_VERSION = ">=5.0.0, <6.0.0"
 PLUGIN_AUTHOR = "HiroYokoyama"
 PLUGIN_DESCRIPTION = (
@@ -61,13 +61,14 @@ class StepOptimizerDialog(QDialog):
         layout.addLayout(hbox_ff)
 
         # Set default based on main window setting
-        default_method = self.context.get_setting("optimization_method", "MMFF_RDKIT")
-        if default_method:
-            default_method = default_method.upper()
-            if "UFF" in default_method:
-                self.combo_ff.setCurrentText("UFF")
-            else:
-                self.combo_ff.setCurrentText("MMFF94")
+        init_manager = getattr(self.main_window, "init_manager", None)
+        default_method = getattr(init_manager, "optimization_method", None)
+        # The host calls MMFF94s "MMFF_RDKIT"; it is also its default.
+        self.combo_ff.setCurrentText(
+            {"UFF_RDKIT": "UFF", "MMFF94_RDKIT": "MMFF94"}.get(
+                default_method, "MMFF94s"
+            )
+        )
 
         # Steps per frame
         hbox_steps = QHBoxLayout()
@@ -134,6 +135,14 @@ class StepOptimizerDialog(QDialog):
                 conf.GetAtomPosition(i) for i in range(mol.GetNumAtoms())
             ]
 
+            # RDKit leaves out the forces between fragments by default. Follow
+            # the host's setting, which includes them unless switched off.
+            init_manager = getattr(self.main_window, "init_manager", None)
+            settings = getattr(init_manager, "settings", None) or {}
+            ignore_inter = (
+                settings.get("optimize_intermolecular_interaction_rdkit", True) is False
+            )
+
             selected_ff = self.combo_ff.currentText()
             if selected_ff in ("MMFF94", "MMFF94s"):
                 props = AllChem.MMFFGetMoleculeProperties(mol, mmffVariant=selected_ff)
@@ -144,9 +153,13 @@ class StepOptimizerDialog(QDialog):
                         "MMFF parameters unavailable for this molecule.",
                     )
                     return
-                ff = AllChem.MMFFGetMoleculeForceField(mol, props)
+                ff = AllChem.MMFFGetMoleculeForceField(
+                    mol, props, ignoreInterfragInteractions=ignore_inter
+                )
             else:
-                ff = AllChem.UFFGetMoleculeForceField(mol)
+                ff = AllChem.UFFGetMoleculeForceField(
+                    mol, ignoreInterfragInteractions=ignore_inter
+                )
 
             if not ff:
                 QMessageBox.warning(
@@ -257,8 +270,16 @@ class StepOptimizerDialog(QDialog):
         self.context.register_window("main_panel", None)
 
     def reject(self):
+        # A run that was stopped is stored already; only an unfinished one is
+        # taken back.
+        unfinished = self.running or self.steps_since_checkpoint > 0
         self._pause_timer()
-        if self.target_mol and self.context.current_mol is self.target_mol and self.original_coords:
+        if (
+            unfinished
+            and self.target_mol
+            and self.context.current_mol is self.target_mol
+            and self.original_coords
+        ):
             conf = self.target_mol.GetConformer()
             for i, pos in enumerate(self.original_coords):
                 conf.SetAtomPosition(i, pos)

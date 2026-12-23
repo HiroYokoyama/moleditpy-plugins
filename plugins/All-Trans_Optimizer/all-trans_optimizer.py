@@ -2,7 +2,7 @@ from PySide6.QtWidgets import QMessageBox
 from rdkit import Chem
 from rdkit.Chem import rdMolTransforms
 
-PLUGIN_VERSION = "2026.10.19"
+PLUGIN_VERSION = "2026.12.24"
 PLUGIN_SUPPORTED_MOLEDITPY_VERSION = ">=5.0.0, <6.0.0"
 PLUGIN_AUTHOR = "HiroYokoyama"
 PLUGIN_DESCRIPTION = "A geometric tool for straightening alkyl chains."
@@ -75,6 +75,51 @@ def _select_torsions(matches, backbone=None):
     return [best[key][1] for key in order]
 
 
+# Closest approach (A) of atoms more than three bonds apart that counts as free
+# of clashes. H...H contacts in a relaxed alkane are about 2.5 A.
+_CLASH_DISTANCE = 2.0
+
+
+def _closest_contact(mol, bond=None):
+    """Shortest distance between atoms more than three bonds apart.
+
+    With ``bond`` (two atom indices of an acyclic bond) only pairs on opposite
+    sides of that bond count.
+    """
+    topology = Chem.GetDistanceMatrix(mol)
+    distances = Chem.Get3DDistanceMatrix(mol, force=True)
+    if bond is not None:
+        side = topology[bond[1]] < topology[bond[0]]
+        topology = topology[side][:, ~side]
+        distances = distances[side][:, ~side]
+    contacts = distances[topology > 3]
+    return float(contacts.min()) if contacts.size else float("inf")
+
+
+def _straighten(mol, conf, torsions, backbone):
+    """Set the main chain to 180 degrees, then each branch bond.
+
+    A branch bond is set to 180 degrees too, unless that folds the branch onto
+    the rest of the molecule; then the staggered angle with the most room wins.
+    """
+    main = [t for t in torsions if backbone.issuperset(t)]
+    for torsion in main:
+        rdMolTransforms.SetDihedralDeg(conf, *torsion, 180.0)
+
+    for torsion in torsions:
+        if torsion in main:
+            continue
+        contacts = []
+        for angle in (180.0, 60.0, -60.0):
+            rdMolTransforms.SetDihedralDeg(conf, *torsion, angle)
+            contacts.append((_closest_contact(mol, torsion[1:3]), angle))
+            if contacts[-1][0] >= _CLASH_DISTANCE:
+                break
+        else:
+            best = max(contacts, key=lambda c: c[0])
+            rdMolTransforms.SetDihedralDeg(conf, *torsion, best[1])
+
+
 def run_plugin(context):
     """Straighten the acyclic chains of the current molecule to all-trans.
 
@@ -98,7 +143,8 @@ def run_plugin(context):
 
         patt = Chem.MolFromSmarts(_ALL_TRANS_SMARTS)
         matches = mol.GetSubstructMatches(patt)
-        torsions = _select_torsions(matches, _main_chain_atoms(mol))
+        backbone = _main_chain_atoms(mol)
+        torsions = _select_torsions(matches, backbone)
 
         if not torsions:
             QMessageBox.information(
@@ -106,11 +152,9 @@ def run_plugin(context):
             )
             return
 
-        count = 0
-        for idx1, idx2, idx3, idx4 in torsions:
-            # Set the backbone dihedral to 180 degrees (anti / trans).
-            rdMolTransforms.SetDihedralDeg(conf, idx1, idx2, idx3, idx4, 180.0)
-            count += 1
+        before = _closest_contact(mol)
+        _straighten(mol, conf, torsions, backbone)
+        closest = _closest_contact(mol)
 
         # Push updated molecule back so 3D view redraws with new coordinates
         context.current_mol = mol
@@ -119,10 +163,14 @@ def run_plugin(context):
         # Push undo state via V3 API
         context.push_undo_checkpoint()
 
-        context.show_status_message(f"Applied All-Trans to {count} torsions.")
-        QMessageBox.information(
-            mw, PLUGIN_NAME, f"Applied All-Trans to {count} torsions."
-        )
+        message = f"Applied All-Trans to {len(torsions)} torsions."
+        context.show_status_message(message)
+        if closest < min(before, _CLASH_DISTANCE):
+            message += (
+                f"\n\nThe closest contact is now {closest:.2f} \u00c5. "
+                "Optimize the structure before using it."
+            )
+        QMessageBox.information(mw, PLUGIN_NAME, message)
 
     except Exception as e:
         QMessageBox.critical(mw, PLUGIN_NAME, f"Error: {str(e)}")

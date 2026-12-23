@@ -19,7 +19,7 @@ from functools import partial
 
 
 PLUGIN_NAME = "Charge Editor"
-PLUGIN_VERSION = "2026.10.19"
+PLUGIN_VERSION = "2026.12.24"
 PLUGIN_SUPPORTED_MOLEDITPY_VERSION = ">=5.0.0, <6.0.0"
 PLUGIN_AUTHOR = "HiroYokoyama"
 PLUGIN_DESCRIPTION = (
@@ -31,6 +31,31 @@ PLUGIN_CONTEXT = None
 
 CHARGE_MIN, CHARGE_MAX = -4, 4
 RADICAL_MIN, RADICAL_MAX = 0, 4
+
+
+def kekulized_copy(mol):
+    """A copy of `mol` with alternating single/double bonds, or `mol` if RDKit cannot.
+
+    Edits start from this form: in the aromatic form a charge that one ring
+    cannot take costs every ring its aromatic bonds. Sanitizing marks the rings
+    aromatic again.
+    """
+    rw = Chem.RWMol(mol)
+    try:
+        Chem.Kekulize(rw, clearAromaticFlags=True)
+    except (RuntimeError, AttributeError, ValueError) as _e:
+        logging.warning("[%s] kekulize failed: %s", PLUGIN_NAME, _e)
+        return mol
+    return rw
+
+
+def is_acceptable(mol):
+    """True if RDKit accepts the valences and rings of the molecule."""
+    try:
+        Chem.SanitizeMol(Chem.RWMol(mol))
+        return True
+    except (RuntimeError, ValueError):
+        return False
 
 
 def sanitize_or_clear_aromaticity(rw):
@@ -366,7 +391,22 @@ class ChargeEditorWindow(QWidget):
     # ------------------------------------------------------------------
 
     def _commit(self, rw, message):
+        """Hand the edit to the host; False if RDKit refuses it and nothing changed."""
+        # A structure RDKit did not accept before can still be edited.
+        if not is_acceptable(rw) and is_acceptable(self.context.current_molecule):
+            self.load_molecule()
+            QMessageBox.warning(
+                self,
+                PLUGIN_NAME,
+                "RDKit does not accept this with the present bonds and hydrogens, "
+                "so nothing was changed.\n\nChange the bonds or hydrogens first, "
+                "or choose another atom.",
+            )
+            return False
         sanitize_or_clear_aromaticity(rw)
+        # The host's XYZ export and Bond Editor read this property first.
+        if rw.HasProp("_xyz_charge"):
+            rw.SetIntProp("_xyz_charge", Chem.GetFormalCharge(rw))
         self.context.current_molecule = rw.GetMol()
         self.context.push_undo_checkpoint()
         self.last_seen_signature = self.get_mol_signature(self.context.current_molecule)
@@ -382,6 +422,7 @@ class ChargeEditorWindow(QWidget):
                     logging.warning("[charge_editor.py:_commit] %s: %s", name, _e)
         self.load_molecule()
         self.context.show_status_message(message)
+        return True
 
     def _verify_applied(self, atom_idx, getter, requested, what, hint):
         """Warn when sanitization overrode the value we just wrote.
@@ -418,11 +459,14 @@ class ChargeEditorWindow(QWidget):
         if not mol:
             return
         try:
-            rw = Chem.RWMol(mol)
+            rw = Chem.RWMol(kekulized_copy(mol))
             atom = rw.GetAtomWithIdx(int(atom_idx))
             atom.SetFormalCharge(int(value))
             atom.SetNoImplicit(True)
-            self._commit(rw, f"Atom {atom_idx} formal charge set to {value:+d}.")
+            if not self._commit(
+                rw, f"Atom {atom_idx} formal charge set to {value:+d}."
+            ):
+                return
             self._verify_applied(
                 atom_idx,
                 lambda a: a.GetFormalCharge(),
@@ -438,11 +482,14 @@ class ChargeEditorWindow(QWidget):
         if not mol:
             return
         try:
-            rw = Chem.RWMol(mol)
+            rw = Chem.RWMol(kekulized_copy(mol))
             atom = rw.GetAtomWithIdx(int(atom_idx))
             atom.SetNumRadicalElectrons(int(value))
             atom.SetNoImplicit(True)
-            self._commit(rw, f"Atom {atom_idx} radical electrons set to {value}.")
+            if not self._commit(
+                rw, f"Atom {atom_idx} radical electrons set to {value}."
+            ):
+                return
             self._verify_applied(
                 atom_idx,
                 lambda a: a.GetNumRadicalElectrons(),
@@ -460,7 +507,7 @@ class ChargeEditorWindow(QWidget):
             self.context.show_status_message("No molecule loaded.")
             return
         try:
-            rw = Chem.RWMol(mol)
+            rw = Chem.RWMol(kekulized_copy(mol))
             for atom in rw.GetAtoms():
                 atom.SetFormalCharge(0)
             self._commit(rw, "Cleared all formal charges.")
@@ -473,7 +520,7 @@ class ChargeEditorWindow(QWidget):
             self.context.show_status_message("No molecule loaded.")
             return
         try:
-            rw = Chem.RWMol(mol)
+            rw = Chem.RWMol(kekulized_copy(mol))
             for atom in rw.GetAtoms():
                 atom.SetNumRadicalElectrons(0)
             self._commit(rw, "Cleared all radical electrons.")

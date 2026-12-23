@@ -10,6 +10,7 @@ Run via: python tests_gui/run_gui_tests.py tests_gui/test_gui_plugin_step_optimi
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
@@ -24,11 +25,12 @@ with mock_chemistry_imports():
     _step = load_plugin_for_gui(STEP_OPT_PATH)
 
 
-def _ctx(setting="MMFF_RDKIT") -> MagicMock:
+def _ctx() -> MagicMock:
     ctx = MagicMock()
     ctx.get_main_window.return_value = None
     ctx.current_mol = None
-    ctx.get_setting.return_value = setting
+    # The host keeps the force field outside the plugin's own settings.
+    ctx.get_setting.side_effect = lambda key, default=None: default
     return ctx
 
 
@@ -60,12 +62,22 @@ class TestStepOptimizerDialog:
         texts = [dlg.combo_ff.itemText(i) for i in range(dlg.combo_ff.count())]
         assert texts == ["MMFF94", "MMFF94s", "UFF"]
 
-    def test_default_ff_from_mmff_setting(self, dlg):
-        assert dlg.combo_ff.currentText() == "MMFF94"
-
-    def test_default_ff_from_uff_setting(self, qapp):
-        d = _step.StepOptimizerDialog(context=_ctx(setting="UFF_RDKIT"), parent=None)
-        assert d.combo_ff.currentText() == "UFF"
+    @pytest.mark.parametrize(
+        "method, force_field",
+        [
+            ("MMFF_RDKIT", "MMFF94s"),
+            ("MMFF94_RDKIT", "MMFF94"),
+            ("UFF_RDKIT", "UFF"),
+            ("SOME_PLUGIN_METHOD", "MMFF94s"),
+        ],
+    )
+    def test_default_ff_is_the_one_of_the_host(self, qapp, method, force_field):
+        ctx = _ctx()
+        ctx.get_main_window.return_value = SimpleNamespace(
+            init_manager=SimpleNamespace(optimization_method=method, settings={})
+        )
+        d = _step.StepOptimizerDialog(context=ctx, parent=None)
+        assert d.combo_ff.currentText() == force_field
         d.timer.stop()
         d.destroy()
 
@@ -136,11 +148,21 @@ class TestStepOptimizerDialog:
         dlg.target_mol = MagicMock()
         dlg.context.current_mol = dlg.target_mol
         dlg.original_coords = [MagicMock(), MagicMock()]
+        dlg.running = True
         dlg.reject()
         conf = dlg.target_mol.GetConformer.return_value
         assert conf.SetAtomPosition.call_count == 2
         dlg.context.refresh_3d_view.assert_called_once()
         dlg.context.register_window.assert_called_with("main_panel", None)
+
+    def test_reject_after_stop_keeps_the_stored_result(self, dlg):
+        dlg.target_mol = MagicMock()
+        dlg.context.current_mol = dlg.target_mol
+        dlg.original_coords = [MagicMock(), MagicMock()]
+        dlg.steps_since_checkpoint = 5
+        dlg._stop()
+        dlg.reject()
+        dlg.target_mol.GetConformer.assert_not_called()
 
     def test_run_plugin_without_molecule_warns(self, no_msgbox):
         ctx = _ctx()
@@ -254,7 +276,9 @@ class TestStepOptimizerStartTickReal:
         ff = MagicMock()
         allchem.UFFGetMoleculeForceField.return_value = ff
         dlg._start()
-        allchem.UFFGetMoleculeForceField.assert_called_once_with(mol)
+        allchem.UFFGetMoleculeForceField.assert_called_once_with(
+            mol, ignoreInterfragInteractions=False
+        )
         allchem.MMFFGetMoleculeProperties.assert_not_called()
         assert dlg.running is True
         ff.Initialize.assert_called_once()

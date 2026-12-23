@@ -426,10 +426,12 @@ class _FakeStartAllChem:
         self.mmff_calls.append(mmffVariant)
         return self.mmff_props
 
-    def MMFFGetMoleculeForceField(self, mol, props):
+    def MMFFGetMoleculeForceField(self, mol, props, ignoreInterfragInteractions=True):
+        self.ignore_inter = ignoreInterfragInteractions
         return self.ff
 
-    def UFFGetMoleculeForceField(self, mol):
+    def UFFGetMoleculeForceField(self, mol, ignoreInterfragInteractions=True):
+        self.ignore_inter = ignoreInterfragInteractions
         self.uff_calls.append(mol)
         return self.ff
 
@@ -448,8 +450,11 @@ def _start_fn(allchem, qmessage=None):
     )
 
 
-def _start_self(mol, ff_text="MMFF94"):
+def _start_self(mol, ff_text="MMFF94", settings=None):
     return SimpleNamespace(
+        main_window=SimpleNamespace(
+            init_manager=SimpleNamespace(settings=settings or {})
+        ),
         context=SimpleNamespace(current_mol=mol),
         combo_ff=MagicMock(currentText=lambda: ff_text, setEnabled=MagicMock()),
         btn_start=MagicMock(),
@@ -520,6 +525,14 @@ class TestStepOptimizerStart:
         assert allchem.mmff_calls == ["MMFF94"]
         assert ff.initialize_called is True
         self_.timer.start.assert_called_once()
+
+    @pytest.mark.parametrize("ff_text", ["MMFF94", "UFF"])
+    def test_forces_between_fragments_follow_the_host_setting(self, ff_text):
+        key = "optimize_intermolecular_interaction_rdkit"
+        for settings, ignored in (({}, False), ({key: True}, False), ({key: False}, True)):
+            allchem = _FakeStartAllChem()
+            _start_fn(allchem)(_start_self(_FakeStartMol(), ff_text, settings))
+            assert allchem.ignore_inter is ignored
 
     def test_original_coords_captured(self):
         ff = _FakeFF()
@@ -687,6 +700,7 @@ class TestStepOptimizerAcceptReject:
             original_coords=["p0", "p1"],
             timer=MagicMock(),
             running=True,
+            steps_since_checkpoint=0,
         )
         self_._pause_timer = lambda: (self_.timer.stop(), setattr(self_, "running", False))
         ctx.current_mol = mol
@@ -706,6 +720,7 @@ class TestStepOptimizerAcceptReject:
             original_coords=[],
             timer=MagicMock(),
             running=False,
+            steps_since_checkpoint=0,
         )
         self_._pause_timer = lambda: None
         fn(self_)  # must not raise

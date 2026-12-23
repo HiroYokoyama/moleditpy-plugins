@@ -111,7 +111,7 @@ def test_close_does_not_erase_a_replacement_molecule(path):
     close = extract_function(path, "CubeViewerWidget", "close_plugin", {"logging": MagicMock()})
     widget = MagicMock()
     widget._bound_mol = object()
-    widget.mw.current_mol = object()
+    widget._shows_bound_structure.return_value = False
     close(widget)
     widget._detach_stale_view.assert_called_once()
     widget.plotter.clear.assert_not_called()
@@ -132,3 +132,57 @@ def test_excess_data_conversion_is_bounded(module, tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="size mismatch"):
         parse(module, tmp_path, cube_text(" ".join(str(value) for value in range(10000))))
     assert len(converted) == 9
+
+
+@pytest.mark.parametrize("token, expected", (
+    ("0.12345-104", 0.12345e-104), ("-0.12345-104", -0.12345e-104), ("1.5+100", 1.5e100),
+))
+def test_three_digit_exponents_without_the_letter_are_read(module, tmp_path, token, expected):
+    meta = parse(module, tmp_path, cube_text(f"{token} 2 3 4 5 6 7 8"))
+    assert meta["data_flat"][0] == pytest.approx(expected, rel=1e-12)
+    np.testing.assert_array_equal(meta["data_flat"][1:], np.arange(2, 9))
+
+
+@pytest.mark.parametrize("token", ("12-104", "0.1-04", "0.1-1040", "0.1-104-1", "-104x"))
+def test_other_malformed_numbers_stay_refused(module, tmp_path, token):
+    with pytest.raises(ValueError):
+        parse(module, tmp_path, cube_text(f"{token} 2 3 4 5 6 7 8"))
+
+
+@pytest.mark.parametrize("encoding", ("shift_jis", "latin-1"))
+def test_title_lines_need_not_be_utf8(module, tmp_path, encoding):
+    title = "\u6c34\u5206\u5b50" if encoding == "shift_jis" else "Mol\u00e9cule"
+    path = tmp_path / "title.cube"
+    path.write_bytes(cube_text().replace("Cube", title, 1).encode(encoding))
+    np.testing.assert_array_equal(module.parse_cube_data(path)["data_flat"], np.arange(1, 9))
+
+
+def test_undecodable_bytes_in_the_numbers_are_refused(module, tmp_path):
+    path = tmp_path / "damaged.cube"
+    path.write_bytes(cube_text().encode("ascii").replace(b"3 4", b"3\xff 4"))
+    with pytest.raises(ValueError):
+        module.parse_cube_data(path)
+
+
+def test_grid_limit_counts_points_and_not_data_sets(module, tmp_path):
+    assert module.MAX_GRID_POINTS >= 200**3
+    data = " ".join(str(value) for value in range(24))
+    module.MAX_GRID_POINTS = 8
+    meta = parse(module, tmp_path, cube_text(data, natoms=-1, ids="3 20 21 22\n"))
+    np.testing.assert_array_equal(meta["data_flat"], np.arange(0, 24, 3))
+    module.MAX_GRID_POINTS = 7
+    with pytest.raises(ValueError):
+        parse(module, tmp_path, cube_text())
+
+
+def test_every_data_set_is_kept_with_its_orbital_number(module, tmp_path):
+    data = " ".join(str(value) for pair in zip(range(1, 9), range(101, 109)) for value in pair)
+    meta = parse(module, tmp_path, cube_text(data, natoms=-1, ids="2 21\n22\n"))
+    assert module.dataset_label(meta, 0) == "data set 1 of 2 (MO 21)"
+    assert module.dataset_label(meta, 1) == "data set 2 of 2 (MO 22)"
+    # Grid points run X fastest, the file Z fastest.
+    second = np.arange(101, 109).reshape(2, 2, 2)
+    expected = [second[x, y, z] for z in range(2) for y in range(2) for x in range(2)]
+    np.testing.assert_array_equal(module.dataset_values(meta, 1), expected)
+    unnamed = parse(module, tmp_path, cube_text(data, nval=2))
+    assert module.dataset_label(unnamed, 1) == "data set 2 of 2"

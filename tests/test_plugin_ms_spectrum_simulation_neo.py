@@ -332,6 +332,29 @@ _monoisotopic_mass = extract_function(
 )
 
 
+_adduct_count = extract_function(
+    MS_PATH,
+    "MSSpectrumDialog",
+    "adduct_count",
+    extra_globals={"formula_charge": _ms.formula_charge},
+)
+
+
+@pytest.mark.parametrize("formula, charge", [
+    ("C7H6O2", 0), ("C7H5O2-", -1), ("C16H36N+", 1), ("Mg+2", 2), ("O4S-2", -2), ("", 0),
+])
+def test_formula_charge(formula, charge):
+    assert _ms.formula_charge(formula) == charge
+
+
+@pytest.mark.parametrize("formula, z, count", [
+    ("C7H6O2", 1, 1), ("C7H6O2", -2, 2), ("C7H5O2-", 1, 2), ("C7H5O2-", -1, 0),
+    ("C16H36N+", -1, 2), ("C16H36N+", 2, 1),
+])
+def test_adduct_count_starts_from_the_drawn_charge(formula, z, count):
+    assert _FakeDialogForPeaks(formula, charge=z).adduct_count() == count
+
+
 class _FakeDialogForPeaks:
     def __init__(self, formula, charge, species_idx=0):
         self.formula_input = _Val(formula)
@@ -343,6 +366,9 @@ class _FakeDialogForPeaks:
 
     def get_adduct_delta(self, species_idx, mode, charge):
         return _get_adduct_delta(None, species_idx, mode, charge)
+
+    def adduct_count(self):
+        return _adduct_count(self)
 
     def isotope_distribution(self, pt, sym):
         return _isotope_distribution(self, pt, sym)

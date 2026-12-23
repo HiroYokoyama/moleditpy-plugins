@@ -291,6 +291,9 @@ class FakeMol:
     def AddBond(self, a, b, order="SINGLE"):
         self.bonds.append(FakeBond(a, b, order))
 
+    def SetIntProp(self, name, value):
+        pass
+
     def GetMol(self):
         return self
 
@@ -698,6 +701,44 @@ class TestGifferSaveAsGifReal:
         assert fake_image_mod.created[0].saved_path == out_path + ".gif"
         qmb.information.assert_called_once()
 
+    @pytest.mark.parametrize("replace", [True, False])
+    def test_existing_file_without_typed_extension_is_asked(
+        self, loaded_player, tmp_path, replace
+    ):
+        """Regression: typing "movie" overwrote movie.gif without a question."""
+        w = loaded_player
+        (tmp_path / "movie.gif").write_bytes(b"old")
+        images = FakePILImageModule()
+        w.context.plotter.screenshot.return_value = object()
+        with patch.object(_giffer, "Image", images), \
+             patch.object(_giffer, "QMessageBox", MagicMock()) as qmb, \
+             patch.object(_giffer.QFileDialog, "getSaveFileName", return_value=(str(tmp_path / "movie"), "")), \
+             patch.object(_giffer.QDialog, "exec", return_value=_giffer.QDialog.DialogCode.Accepted):
+            if replace:
+                qmb.question.return_value = qmb.StandardButton.Yes
+            w.save_as_gif()
+        qmb.question.assert_called_once()
+        assert bool(images.created) is replace
+
+    def test_dialog_shows_the_speed_the_gif_will_have(self, loaded_player):
+        from PySide6.QtWidgets import QLabel, QSpinBox
+
+        w = loaded_player
+        w.spin_fps.setValue(60)
+        seen = {}
+
+        def _exec(dialog):
+            spin = dialog.findChild(QSpinBox)
+            seen["max"] = spin.value()
+            spin.setValue(15)
+            seen["labels"] = [x.text() for x in dialog.findChildren(QLabel)]
+            return _giffer.QDialog.DialogCode.Rejected
+
+        with patch.object(_giffer.QDialog, "exec", _exec):
+            w.save_as_gif()
+        assert seen["max"] == 50
+        assert "14.3 FPS" in seen["labels"]
+
     def test_screenshot_none_shows_warning(self, loaded_player):
         w = loaded_player
         w.context.plotter.screenshot.return_value = None
@@ -981,7 +1022,7 @@ class TestLabelsAndChargeRealRDKit:
         assert symbols == ["Cl", "C", "O", "*", "*"]
         assert "Bq, X" in w.lbl_notice.text()
         assert "CL" not in w.lbl_notice.text()
-        assert ("dummy atoms." in w.lbl_notice.text()) is dynamic
+        assert "dummy atoms." in w.lbl_notice.text()
 
     def test_pdb_atom_names_read_as_elements_are_listed(self, load):
         w = load("4\nresidue\nN 0 0 0\nCA 5 0 0\nCB 10 0 0\nCD 15 0 0\n")
@@ -1068,3 +1109,79 @@ class TestLabelsAndChargeRealRDKit:
             assert "charge 0" in w.lbl_notice.text()
             w.spin_charge.setValue(1)  # another charge is a new search
             assert len(calls) == 2
+
+    def test_fixed_bonds_keep_the_aromatic_ring(self, load):
+        """Regression: with Dynamic Bonds off every bond was single."""
+        w = load(_PYRIDINIUM_XYZ)
+        w.spin_charge.setValue(1)
+        w.chk_dynamic_bonds.setChecked(False)
+        assert self._state(w.context.current_molecule) == (6, 1)
+        w.next_frame()
+        assert self._state(w.context.current_molecule) == (6, 1)
+        assert w.lbl_notice.text() == ""
+
+    def test_charge_box_works_for_fixed_bonds(self, load):
+        w = load(_PYRIDINIUM_XYZ)
+        w.chk_dynamic_bonds.setChecked(False)
+        assert "charge 0" in w.lbl_notice.text()
+        assert w.spin_charge.isEnabled()
+        w.spin_charge.setValue(1)
+        assert self._state(w.context.current_molecule) == (6, 1)
+
+    def test_fixed_bonds_of_a_different_structure_have_orders(self, load):
+        text = (
+            "3\nwater\nO 0 0 0\nH 0.96 0 0\nH -0.24 0.93 0\n"
+            "4\nformaldehyde\nC 0 0 0\nO 1.21 0 0\nH -0.59 0.94 0\nH -0.59 -0.94 0\n"
+        )
+        w = load(text)
+        w.chk_dynamic_bonds.setChecked(False)
+        w.next_frame()
+        orders = [b.GetBondTypeAsDouble() for b in w.context.current_molecule.GetBonds()]
+        assert sorted(orders) == [1.0, 1.0, 2.0]
+
+
+class TestConfirmReplacing:
+    """The frames replace the main window's structure only after a question."""
+
+    @pytest.fixture
+    def ask(self, qapp):
+        players = []
+
+        def _ask(document, unsaved, current, shown=None, answer="Yes"):
+            ctx = _giffer_ctx()
+            ctx.current_molecule = current
+            with patch.object(
+                _giffer.AnimatedXYZPlayer, "try_import_from_mainwindow", lambda self: None
+            ):
+                w = _giffer.AnimatedXYZPlayer(context=ctx)
+            players.append(w)
+            w.last_display_mol = shown
+            w.mw = SimpleNamespace(
+                init_manager=SimpleNamespace(current_file_path=document),
+                state_manager=SimpleNamespace(has_unsaved_changes=unsaved),
+            )
+            button = getattr(_giffer.QMessageBox.StandardButton, answer)
+            with patch.object(
+                _giffer.QMessageBox, "question", return_value=button
+            ) as question:
+                return w._confirm_replacing("traj.xyz"), question.called
+
+        yield _ask
+        for w in players:
+            w.destroy()
+
+    def test_open_project_is_asked(self, ask):
+        assert ask("mol.pmeprj", False, object()) == (True, True)
+        assert ask("mol.pmeprj", False, None, answer="No") == (False, True)
+
+    def test_unsaved_changes_are_asked(self, ask):
+        assert ask("traj.xyz", True, object(), answer="No") == (False, True)
+        assert ask(None, True, object()) == (True, True)
+
+    def test_unchanged_same_file_is_not_asked(self, ask):
+        assert ask("traj.xyz", False, object()) == (True, False)
+        assert ask(None, False, None) == (True, False)
+
+    def test_own_frame_is_not_asked(self, ask):
+        frame = object()
+        assert ask("mol.pmeprj", True, frame, shown=frame) == (True, False)

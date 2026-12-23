@@ -23,7 +23,7 @@ import pyvista as pv
 
 # --- Plugin Metadata ---
 PLUGIN_NAME = "Vector Viewer"
-PLUGIN_VERSION = "2026.12.05"
+PLUGIN_VERSION = "2026.12.24"
 PLUGIN_SUPPORTED_MOLEDITPY_VERSION = ">=5.0.0, <6.0.0"
 PLUGIN_AUTHOR = "HiroYokoyama"
 PLUGIN_DESCRIPTION = "Visualizes vectors (e.g. dipole moment) and exports PNGs."
@@ -238,8 +238,9 @@ class VectorViewerPlugin(QWidget):
                 ]
                 coords = np.array([[p.x, p.y, p.z] for p in positions])
                 masses = np.array([atom.GetMass() for atom in rd_mol.GetAtoms()], dtype=float)
-                if len(masses) != len(coords) or not np.all(np.isfinite(coords)) or not np.all(np.isfinite(masses)) or np.any(masses <= 0):
+                if len(masses) != len(coords) or not np.all(np.isfinite(coords)) or not np.all(np.isfinite(masses)) or np.any(masses < 0) or masses.sum() <= 0:
                     raise ValueError("Molecule coordinates or atomic masses are invalid")
+                # Ghost atoms (Bq, NICS probes) have mass 0 and do not count.
                 return np.average(coords, axis=0, weights=masses)
             except (RuntimeError, AttributeError, IndexError, TypeError, ValueError) as _e:
                 raise ValueError("The molecule needs finite 3D coordinates and atomic masses") from _e
@@ -259,12 +260,14 @@ class VectorViewerPlugin(QWidget):
             conf = rd_mol.GetConformer()
             positions = [conf.GetAtomPosition(i) for i in range(rd_mol.GetNumAtoms())]
             coords = np.array([[p.x, p.y, p.z] for p in positions])
-            if mode == "charge":
-                weights = np.array(
-                    [atom.GetAtomicNum() for atom in rd_mol.GetAtoms()], dtype=float
-                )
-            else:
-                weights = np.ones(len(coords))
+            weights = np.array(
+                [atom.GetAtomicNum() for atom in rd_mol.GetAtoms()], dtype=float
+            )
+            if mode != "charge":
+                # Ghost atoms do not count, unless there is nothing else.
+                weights = (weights > 0).astype(float)
+                if not weights.any():
+                    weights = np.ones(len(coords))
             if (
                 len(weights) != len(coords)
                 or not np.all(np.isfinite(coords))

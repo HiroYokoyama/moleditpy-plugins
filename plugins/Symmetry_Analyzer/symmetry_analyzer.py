@@ -1,6 +1,6 @@
 # --- Plugin Metadata ---
 PLUGIN_NAME = "Symmetry Analyzer"
-PLUGIN_VERSION = "2026.10.29"
+PLUGIN_VERSION = "2026.12.24"
 PLUGIN_SUPPORTED_MOLEDITPY_VERSION = ">=5.0.0, <6.0.0"
 PLUGIN_AUTHOR = "HiroYokoyama"
 PLUGIN_DESCRIPTION = "Analyzes molecular symmetry (point group) and symmetrizes structures."
@@ -84,6 +84,86 @@ def _rotation_order(angle):
     return Fraction(float(angle) / 360.0).limit_denominator(120).denominator
 
 
+# pymatgen calls a molecule linear below this product of inertia eigenvalues.
+LINEAR_EIGEN_TOLERANCE = 0.01
+MATRIX_TOLERANCES = (0.1, 0.2, 0.3)
+
+
+def _molecular_axis(mol_pmg):
+    """(axis, largest distance from it, eigenvalue product) in the mass frame."""
+    if len(mol_pmg) < 2:
+        return None
+    coords = np.asarray(mol_pmg.cart_coords, dtype=float)
+    masses = np.array([float(site.species.weight) for site in mol_pmg])
+    centered = coords - np.average(coords, axis=0, weights=masses)
+    squared = np.sum(centered**2, axis=1)
+    total = float(np.dot(masses, squared))
+    if total <= 0.0:
+        return None
+    second = np.einsum("i,ij,ik->jk", masses, centered, centered) / total
+    eigvals, eigvecs = np.linalg.eigh(np.eye(3) - second)
+    axis = eigvecs[:, 0]
+    distance = float(np.max(np.linalg.norm(np.cross(centered, axis), axis=1)))
+    return axis, distance, float(np.prod(eigvals))
+
+
+def _group_order(symbol):
+    """Number of operations of a point group; None when it is not finite."""
+    fixed = {
+        "C1": 1, "Cs": 2, "Ci": 2, "T": 12, "Td": 24, "Th": 24,
+        "O": 24, "Oh": 48, "I": 60, "Ih": 120,
+    }  # fmt: skip
+    if symbol in fixed:
+        return fixed[symbol]
+    match = re.match(r"^([CDS])(\d+)([vhd]?)$", symbol)
+    if match is None:
+        return None
+    family, number, suffix = match.group(1), int(match.group(2)), match.group(3)
+    if family == "S":
+        return number
+    return number * (2 if family == "D" else 1) * (2 if suffix else 1)
+
+
+def _close_operations(generators, order, tol):
+    """The group spanned by *generators*, or None if it has not *order* members."""
+    identity = np.eye(3)
+    members = [identity]
+    for member in members:
+        for generator in generators:
+            product = member @ generator
+            if any(np.all(np.abs(product - known) < tol) for known in members):
+                continue
+            if len(members) >= order:
+                return None
+            members.append(product)
+    return members if len(members) == order else None
+
+
+def _symmetry_operations(analyzer):
+    """Every operation of the group found, or [] when they do not form it."""
+    order = _group_order(analyzer.sch_symbol)
+    if order is None or not hasattr(analyzer, "symmops"):
+        return list(analyzer.get_symmetry_operations())
+    from pymatgen.core.operations import SymmOp
+
+    generators = [op.rotation_matrix for op in analyzer.symmops]
+    if analyzer.sch_symbol.startswith("S"):
+        # pymatgen tests this rotoreflection but does not keep it.
+        main_axis, fold = max(analyzer.rot_sym, key=lambda item: item[1])
+        op = SymmOp.rotoreflection(main_axis, angle=180 / fold)
+        generators.append(op.rotation_matrix)
+    # The distance tolerance of the scan is far too tight to recognise two
+    # products of slightly tilted elements as the same operation.
+    for tol in MATRIX_TOLERANCES:
+        members = _close_operations(generators, order, tol)
+        if members is not None:
+            return [
+                SymmOp.from_rotation_and_translation(m, (0.0, 0.0, 0.0))
+                for m in members
+            ]
+    return []
+
+
 class SymmetryAnalysisWorker(QThread):
     """Background worker for symmetry analysis to prevent UI freezing"""
 
@@ -119,11 +199,20 @@ class SymmetryAnalysisWorker(QThread):
         group_data = {}
         found_any = False
         seen = {}  # tolerance -> symbol, for the tolerances pymatgen resolved
+        shape = _molecular_axis(self.mol_pmg)
 
         def classify(tol_val):
             """Point group at one tolerance, or None if pymatgen refuses it."""
+            options = {}
+            if shape is not None:
+                _axis, distance, product = shape
+                if distance > tol_val and product < LINEAR_EIGEN_TOLERANCE:
+                    # Long and thin, but not linear at this tolerance.
+                    options["eigen_tolerance"] = 0.1 * product
             try:
-                analyzer = PointGroupAnalyzer(self.mol_pmg, tolerance=tol_val)
+                analyzer = PointGroupAnalyzer(
+                    self.mol_pmg, tolerance=tol_val, **options
+                )
                 sym = analyzer.sch_symbol
             except ValueError as exc:
                 # Routine: pymatgen's axis search raises ValueError ("min()
@@ -583,14 +672,19 @@ class SymmetryAnalysisPlugin(QDialog):
             self.selected_group_label.setText(f"Point Group: {s}")
 
         self.analyzer = self.group_data[sym]["analyzer"]
-        ops = self.analyzer.get_symmetry_operations()
+        ops = _symmetry_operations(self.analyzer)
         # Identity -> Rotation -> Reflection -> Inversion -> Improper
         ops.sort(key=self._get_op_sort_key)
         self.symmetry_ops = ops
 
         self.update_ops_list()
-        self.sym_btn.setEnabled(True)
+        self.sym_btn.setEnabled(bool(ops))
         self.op_details.clear()
+        if not ops:
+            self.op_details.setPlainText(
+                "The symmetry elements found at this tolerance do not combine to "
+                f"the full group {sym}, so the structure cannot be symmetrized to it."
+            )
 
     def _format_symmetry_symbol(self, sym):
         """Render a Schoenflies symbol as HTML (italic letter + subscript)."""
@@ -896,9 +990,21 @@ class SymmetryAnalysisPlugin(QDialog):
         centered_coords = original_coords - center_of_mass
 
         species = mol_pmg.species
-        ops = self.analyzer.get_symmetry_operations()
+        ops = _symmetry_operations(self.analyzer)
         if not ops:
+            QMessageBox.warning(
+                self,
+                "Not Symmetrized",
+                "The symmetry elements found do not combine to the full group "
+                f"{self.analyzer.sch_symbol}. The structure was not changed.",
+            )
             return
+
+        linear = self.analyzer.sch_symbol in ("C*v", "D*h")
+        if linear:
+            # pymatgen lists only E and i here; the axis itself does the rest.
+            axis = _molecular_axis(mol_pmg)[0]
+            centered_coords = np.outer(centered_coords @ axis, axis)
 
         HAS_SCIPY = linear_sum_assignment is not None
 
@@ -989,7 +1095,11 @@ class SymmetryAnalysisPlugin(QDialog):
             self,
             "Symmetrized",
             f"Structure symmetrized to {self.analyzer.sch_symbol}.\n"
-            f"(Averaged over {len(ops)} operations)",
+            + (
+                "(Atoms placed on the molecular axis)"
+                if linear
+                else f"(Averaged over {len(ops)} operations)"
+            ),
         )
 
     def update_rdkit_coords(self, new_coords):
@@ -1006,13 +1116,14 @@ class SymmetryAnalysisPlugin(QDialog):
             return False
         conf = rd_mol.GetConformer()
         points = [Point3D(*map(float, row)) for row in coords]
-        self.context.push_undo_checkpoint()
         for i in range(rd_mol.GetNumAtoms()):
             # cast to float: the RDKit C++ API can reject numpy.float64
             conf.SetAtomPosition(i, points[i])
 
         # Full redraw: the conformer changed
         self.context.current_mol = rd_mol
+        # The host stores a state only when it differs from the last one.
+        self.context.push_undo_checkpoint()
         self.context.refresh_3d_view()
         return True
 

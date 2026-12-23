@@ -91,11 +91,6 @@ class TestDummyAtomInitialize:
                 found = True
         assert found, "CPK_COLORS['*'] was never set during initialize()"
 
-    def test_initialize_patches_chem_atom(self, qapp):
-        """initialize() monkey-patches Chem.Atom; the mocked Chem is updated."""
-        ctx = MagicMock()
-        before = _dummy.Chem.Atom
-        _dummy.initialize(ctx)
-        # After initialize, Chem.Atom should be different (the patched version)
-        # (With mocked Chem the attribute is writable — just verify no error)
-        assert _dummy.Chem.Atom is not None
+    def test_initialize_does_not_touch_rdkit(self, qapp):
+        _dummy.initialize(MagicMock())
+        assert not hasattr(_dummy, "Chem")

@@ -18,7 +18,7 @@ from rdkit.Chem import AllChem, rdMolTransforms
 import logging
 
 PLUGIN_NAME = "Complex Molecule Untangler"
-PLUGIN_VERSION = "2026.10.19"
+PLUGIN_VERSION = "2026.12.24"
 PLUGIN_SUPPORTED_MOLEDITPY_VERSION = ">=5.0.0, <6.0.0"
 PLUGIN_AUTHOR = "HiroYokoyama"
 PLUGIN_DESCRIPTION = "A Monte Carlo-based tool to resolve steric clashes in complex or roughly drawn molecules."
@@ -81,7 +81,17 @@ class UntangleWorker(QThread):
             # 回転可能な結合（二面角）を探索
             # SMARTSパターン: アミド結合などを除外した、厳密な回転可能結合
             rotatable_smarts = Chem.MolFromSmarts("[!$(*#*)&!D1]-&!@[!$(*#*)&!D1]")
-            matches = work_mol.GetSubstructMatches(rotatable_smarts)
+            # Amides, esters, amidines: rotating C-N/C-O could swap cis and trans.
+            planar_smarts = Chem.MolFromSmarts("[CX3](=[O,S,N])-!@[N,O]")
+            planar = {
+                frozenset((c, x))
+                for c, _, x in work_mol.GetSubstructMatches(planar_smarts)
+            }
+            matches = [
+                bond
+                for bond in work_mol.GetSubstructMatches(rotatable_smarts)
+                if frozenset(bond) not in planar
+            ]
 
             if not matches:
                 self.finished.emit(None, "No rotatable bonds found.")
@@ -185,6 +195,8 @@ class UntanglerDialog(QDialog):
         self.resize(320, 350)
 
         self.worker = None
+        # The molecule of the current run
+        self.target_mol = None
         self.init_ui()
 
     def init_ui(self):
@@ -269,6 +281,7 @@ class UntanglerDialog(QDialog):
         self.pbar.setValue(0)
         self.pbar.setTextVisible(True)
 
+        self.target_mol = mol
         self.worker = UntangleWorker(mol, max_iter=max_iter, force_field=ff_choice)
         self.worker.progress.connect(self.pbar.setValue)
         self.worker.finished.connect(self.on_finished)
@@ -280,7 +293,13 @@ class UntanglerDialog(QDialog):
         self.pbar.setTextVisible(False)
         self.pbar.setValue(0)
 
-        if new_mol:
+        if new_mol and self.context.current_mol is not self.target_mol:
+            QMessageBox.warning(
+                self,
+                PLUGIN_NAME,
+                "The molecule changed during the run, so the result was discarded.",
+            )
+        elif new_mol:
             self.context.current_mol = new_mol
 
             # ビュー更新

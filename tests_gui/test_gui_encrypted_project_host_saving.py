@@ -16,6 +16,7 @@ import json
 import logging
 import os
 import stat
+import sys
 import tempfile
 from pathlib import Path
 from types import SimpleNamespace
@@ -226,6 +227,7 @@ def host(qapp, app_src_path, monkeypatch):
     win.answers = {}
     win.save_name = ""
     win.password = "pw"
+    win.confirm = None  # typed the second time, if not the same
 
     def ask(kind):
         def box(_parent, title, *_args):
@@ -239,12 +241,15 @@ def host(qapp, app_src_path, monkeypatch):
     for kind in ("question", "warning", "critical", "information"):
         monkeypatch.setattr(QMessageBox, kind, ask(kind))
 
-    def save_dialog(_parent, title, *_args):
+    def save_dialog(_parent, title, suggested="", *_args):
         win.asked.append(title)
+        win.suggested = suggested
         return win.save_name, ""
 
     def text_dialog(_parent, title, *_args):
         win.asked.append(title)
+        if title == "Confirm Password" and win.confirm is not None:
+            return win.confirm.pop(0), True
         return win.password or "", win.password is not None
 
     monkeypatch.setattr(QFileDialog, "getSaveFileName", staticmethod(save_dialog))
@@ -262,6 +267,7 @@ def host(qapp, app_src_path, monkeypatch):
         f"{password}:".encode() + base64.b64encode(salt)
     )
     monkeypatch.setattr(_enc, "CRYPTOGRAPHY_AVAILABLE", True)
+    monkeypatch.setattr(_enc, "_host_accepts_false", lambda: True)
     plugin.initialize()
     win.plugin_manager = SimpleNamespace(
         invoke_document_reset_handlers=plugin.on_document_reset
@@ -509,8 +515,7 @@ def test_open_asks_and_cancel_keeps_the_document(open_project, tmp_path):
     win.edit_actions_manager.clear_all()
     _edit(win, "Fe")
     win.asked.clear()
-    with pytest.raises(ValueError, match="cancelled"):
-        win.plugin.on_import(str(target))
+    assert win.plugin.on_import(str(target)) is False
     assert win.asked == ["Decryption Password", "Unsaved Changes"]
     assert win.state_manager.data.atoms == ["Fe"]
     assert win.state_manager.has_unsaved_changes is True
@@ -651,5 +656,103 @@ def test_path_put_back_after_a_reset_is_protected(open_project, qapp):
     qapp.processEvents()
     win.password = "new"
     _save_menu(win)
-    assert win.asked == ["Encryption Password"]
+    assert win.asked == ["Encryption Password", "Confirm Password"]
     assert _encrypted_atoms(target, "new") == ["C", "N"]
+
+
+# ---------------------------------------------------------------------------
+# Passwords and names of exported files
+# ---------------------------------------------------------------------------
+
+
+def test_a_mistyped_password_is_asked_again(host, tmp_path):
+    target = tmp_path / "secret.pmeenc"
+    _edit(host, "C")
+    host.confirm = ["pq", "pw"]
+    host.plugin.export_encrypted(str(target))
+    assert host.asked == ["Encryption Password", "Confirm Password", "Error"] + [
+        "Encryption Password",
+        "Confirm Password",
+    ]
+    assert _encrypted_atoms(target) == ["C"]
+
+
+def test_export_to_the_open_file_can_change_its_password(open_project):
+    win, target = open_project
+    win.save_name = str(target)
+    win.password = "new"
+    win.plugin.on_export()
+    assert _encrypted_atoms(target, "new") == ["C"]
+    win.asked.clear()
+    _edit(win, "N")
+    _save_menu(win)
+    assert win.asked == []
+    assert _encrypted_atoms(target, "new") == ["C", "N"]
+
+
+def test_export_suggests_the_full_name_and_asks_before_replacing(open_project, tmp_path):
+    win, target = open_project
+    before = target.read_bytes()
+    win.save_name = str(tmp_path / "secret")
+    win.plugin.on_export()
+    assert win.suggested == str(target)
+    assert win.asked == ["Export Encrypted", "Replace File"]
+    assert target.read_bytes() == before
+
+    win.answers["Replace File"] = _yes()
+    win.password = "new"
+    win.plugin.on_export()
+    assert _encrypted_atoms(target, "new") == ["C"]
+
+
+@pytest.mark.parametrize("damage", ["format", "3d"])
+def test_damaged_project_keeps_the_open_document(open_project, monkeypatch, damage):
+    win, target = open_project
+    data = {"atoms": ["C"], "format": "PME Project"}
+    if damage == "format":
+        data["format"] = "PME Template"
+    else:
+        checked = MagicMock(side_effect=RuntimeError("Bad pickle format"))
+        for name in ("moleditpy", "moleditpy.core"):
+            monkeypatch.setitem(sys.modules, name, MagicMock())
+        monkeypatch.setitem(
+            sys.modules,
+            "moleditpy.core.project_validation",
+            SimpleNamespace(validate_project_data=checked),
+        )
+    salt = target.read_bytes()[:16]
+    key = win.plugin.derive_key("pw", salt)
+    target.write_bytes(salt + _Cipher(key).encrypt(json.dumps(data).encode()))
+    _edit(win, "N")
+    assert win.plugin.on_import(str(target)) is False
+    assert win.asked == ["Decryption Password", "Decryption Error"]
+    assert win.state_manager.data.atoms == ["C", "N"]
+    assert win.state_manager.has_unsaved_changes is True
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX file modes and links")
+def test_save_keeps_the_file_mode_and_the_link(open_project, tmp_path):
+    win, target = open_project
+    target.chmod(0o640)
+    link = tmp_path / "link.pmeenc"
+    link.symlink_to(target)
+    win.init_manager.current_file_path = str(link)
+    _edit(win, "N")
+    _save_menu(win)
+    assert link.is_symlink()
+    assert stat.S_IMODE(target.stat().st_mode) == 0o640
+    assert _encrypted_atoms(target) == ["C", "N"]
+
+
+def test_save_goes_to_the_file_a_link_points_to(open_project, tmp_path, monkeypatch):
+    win, target = open_project
+    link = str(tmp_path / "link.pmeenc")
+    modes = []
+    monkeypatch.setattr(_enc.os.path, "realpath", lambda path: str(target))
+    monkeypatch.setattr(_enc.os, "chmod", lambda path, mode: modes.append(mode))
+    win.init_manager.current_file_path = link
+    _edit(win, "N")
+    _save_menu(win)
+    assert modes == [stat.S_IMODE(target.stat().st_mode)]
+    assert not Path(link).exists()
+    assert _encrypted_atoms(target) == ["C", "N"]

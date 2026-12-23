@@ -51,6 +51,7 @@ class TestHighResolutionImager:
 # run() guards / rejected dialog short-circuit
 # ---------------------------------------------------------------------------
 
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 HIRES_PATH = HI_RES_PATH
@@ -87,6 +88,14 @@ class TestHighResImagerRun:
 # the radio-button / spinbox / file-dialog interactions are deterministic
 # (the default MagicMock-based widgets are indistinguishable singletons).
 # ---------------------------------------------------------------------------
+
+
+def _fake_plotter():
+    """A 1600x900 pane, the shape of the default picture."""
+    plotter = MagicMock()
+    plotter.window_size = (1600, 900)
+    plotter.camera = SimpleNamespace(view_angle=30.0, parallel_scale=5.0)
+    return plotter
 
 
 class _FakeSignal:
@@ -223,7 +232,7 @@ class TestTakeScreenshotAcceptedFlow:
             mod.QMessageBox.critical = MagicMock()
 
             ctx = make_context()
-            ctx.plotter = MagicMock()
+            ctx.plotter = _fake_plotter()
             mw = ctx.get_main_window.return_value
             mw.init_manager.settings.get.return_value = "#4f4f4f"
 
@@ -270,7 +279,7 @@ class TestTakeScreenshotBackgroundHandling:
             mod.QMessageBox.critical = MagicMock()
 
             ctx = make_context()
-            ctx.plotter = MagicMock()
+            ctx.plotter = _fake_plotter()
             mw = ctx.get_main_window.return_value
             mw.init_manager.settings.get.return_value = "#4f4f4f"
             if raise_on_save_graphic:
@@ -319,7 +328,7 @@ class TestFormatsWithoutTransparency:
             mod.QMessageBox.information = MagicMock()
             mod.QMessageBox.critical = MagicMock()
             ctx = make_context()
-            ctx.plotter = MagicMock()
+            ctx.plotter = _fake_plotter()
             mw = ctx.get_main_window.return_value
             mw.init_manager.settings.get.return_value = "#4f4f4f"
             mod.take_screenshot(ctx)
@@ -363,3 +372,117 @@ class TestFormatsWithoutTransparency:
 
         with Image.open(out) as img:
             assert (img.format, img.size) == ("JPEG", (6, 4))
+
+
+class TestFileName:
+    def _module(self):
+        with mock_optional_imports():
+            return load_plugin(HIRES_PATH)
+
+    @pytest.mark.parametrize(
+        "typed, chosen, expected",
+        [
+            ("fig", "SVG Images (*.svg)", "fig.svg"),
+            ("fig", "JPEG Images (*.jpg *.jpeg)", "fig.jpg"),
+            ("fig", "TIFF Images (*.tif *.tiff)", "fig.tif"),
+            ("fig", "All Files (*)", "fig.png"),
+            ("fig.v2", "PNG Images (*.png)", "fig.v2.png"),
+            ("FIG.PNG", "PNG Images (*.png)", "FIG.png"),
+            ("fig.jpeg", "PNG Images (*.png)", "fig.jpeg"),
+            ("fig.gif", "All Files (*)", "fig.gif"),
+        ],
+    )
+    def test_extension_follows_the_filter(self, typed, chosen, expected):
+        assert self._module().complete_filename(typed, chosen) == expected
+
+    def _save(self, typed, chosen, answer_yes):
+        with mock_optional_imports():
+            mod = load_plugin(HIRES_PATH)
+            _patch_fake_widgets(mod)
+            _FakeDialog.result = _FakeDialog.DialogCode.Accepted
+            mod.QFileDialog.getSaveFileName = MagicMock(return_value=(typed, chosen))
+            buttons = mod.QMessageBox.StandardButton
+            mod.QMessageBox.question = MagicMock(
+                return_value=buttons.Yes if answer_yes else buttons.No
+            )
+            mod.QMessageBox.information = MagicMock()
+            ctx = make_context()
+            ctx.plotter = _fake_plotter()
+            mod.take_screenshot(ctx)
+        return mod, ctx
+
+    @pytest.mark.parametrize("answer_yes", [True, False])
+    def test_an_existing_file_is_not_replaced_silently(self, tmp_path, answer_yes):
+        (tmp_path / "fig.svg").write_text("older")
+        mod, ctx = self._save(str(tmp_path / "fig"), "SVG Images (*.svg)", answer_yes)
+        mod.QMessageBox.question.assert_called_once()
+        assert ctx.plotter.save_graphic.called is answer_yes
+
+    def test_a_free_name_is_not_asked_about(self, tmp_path):
+        mod, ctx = self._save(str(tmp_path / "fig"), "SVG Images (*.svg)", False)
+        mod.QMessageBox.question.assert_not_called()
+        ctx.plotter.save_graphic.assert_called_once_with(str(tmp_path / "fig.svg"))
+        assert str(tmp_path / "fig.svg") in mod.QMessageBox.information.call_args.args[2]
+
+    def test_svg_is_rendered_at_the_chosen_size(self, tmp_path):
+        _mod, ctx = self._save(str(tmp_path / "fig.svg"), "", False)
+        ctx.plotter.window_size_context.assert_called_once_with((1920, 1080))
+
+
+class TestWholeView:
+    def _module(self):
+        with mock_optional_imports():
+            return load_plugin(HIRES_PATH)
+
+    def _plotter(self, pane):
+        camera = SimpleNamespace(view_angle=30.0, parallel_scale=5.0)
+        return SimpleNamespace(window_size=pane, camera=camera)
+
+    def test_a_narrower_picture_keeps_the_width_of_the_pane(self):
+        import math
+
+        plotter = self._plotter((1800, 800))
+        with self._module().whole_view(plotter, 1920, 1080):
+            half = math.tan(math.radians(plotter.camera.view_angle) / 2)
+            wanted = math.tan(math.radians(15.0)) * 1800 / 800
+            assert half * 1920 / 1080 == pytest.approx(wanted)
+            assert plotter.camera.parallel_scale * 1920 / 1080 == pytest.approx(5 * 2.25)
+        assert plotter.camera.view_angle == 30.0
+        assert plotter.camera.parallel_scale == 5.0
+
+    @pytest.mark.parametrize("pane", [(1600, 900), (800, 800), (0, 0)])
+    def test_other_shapes_leave_the_camera_alone(self, pane):
+        plotter = self._plotter(pane)
+        with self._module().whole_view(plotter, 1920, 1080):
+            assert plotter.camera.view_angle == 30.0
+
+    def test_the_view_comes_back_after_an_error(self):
+        plotter = self._plotter((1800, 800))
+        with pytest.raises(RuntimeError):
+            with self._module().whole_view(plotter, 1920, 1080):
+                raise RuntimeError("no memory")
+        assert plotter.camera.view_angle == 30.0
+
+    def test_real_picture_contains_what_the_pane_shows(self, tmp_path):
+        np = pytest.importorskip("numpy")
+        pv = pytest.importorskip("pyvista")
+        module = self._module()
+        plotter = pv.Plotter(off_screen=True, window_size=(900, 400))
+        try:
+            plotter.set_background("white")
+            plotter.add_mesh(pv.Cube(x_length=8, y_length=1, z_length=1), color="black", lighting=False)
+            plotter.view_xy()
+            plotter.camera.zoom(1.6)
+
+            def width_and_margin(image):
+                columns = np.flatnonzero((np.asarray(image)[..., :3] < 128).any(axis=(0, 2)))
+                return columns.min(), image.shape[1] - 1 - columns.max()
+
+            pane = plotter.screenshot(return_img=True)
+            assert min(width_and_margin(pane)) > 0
+            with module.whole_view(plotter, 480, 270):
+                picture = plotter.screenshot(return_img=True, window_size=(480, 270))
+            assert min(width_and_margin(picture)) > 0
+            assert tuple(plotter.window_size) == (900, 400)
+        finally:
+            plotter.close()

@@ -13,7 +13,7 @@ from rdkit import Chem
 from rdkit.Chem import AllChem
 
 PLUGIN_NAME = "Structural Updater"
-PLUGIN_VERSION = "2026.12.23"
+PLUGIN_VERSION = "2026.12.24"
 PLUGIN_SUPPORTED_MOLEDITPY_VERSION = ">=5.0.0, <6.0.0"
 PLUGIN_AUTHOR = "HiroYokoyama"
 PLUGIN_DESCRIPTION = "Applies 2D structural changes to 3D conformation without full re-embedding."
@@ -21,6 +21,77 @@ PLUGIN_DESCRIPTION = "Applies 2D structural changes to 3D conformation without f
 # Global reference to hold the original methods to prevent GC and allow restoration
 _ORIGINAL_METHODS = {}
 _PLUGIN_INSTANCE = None
+
+
+def renumber_constraints(context, old_to_new):
+    """Give the host's 3D constraints the new atom numbers.
+
+    The host stores them by atom number and does not follow an edit made here.
+    Constraints on a deleted atom are dropped; returns how many.
+    """
+    manager = getattr(context.get_main_window(), "edit_3d_manager", None)
+    constraints = getattr(manager, "constraints_3d", None)
+    if not isinstance(constraints, list) or not constraints:
+        return 0
+    kept = [
+        [kind, [old_to_new[i] for i in atoms], *rest]
+        for kind, atoms, *rest in constraints
+        if all(i in old_to_new for i in atoms)
+    ]
+    manager.constraints_3d = kept
+    return len(constraints) - len(kept)
+
+
+def constraints_note(dropped):
+    """Text for the status message about dropped constraints."""
+    return f" {dropped} 3D constraint(s) on deleted atoms removed." if dropped else ""
+
+
+def stereo_differs(mol):
+    """True if the 3D coordinates show another isomer than the 2D drawing.
+
+    Compares R/S and E/Z where the drawing defines them.
+    """
+    drawn = Chem.Mol(mol)
+    built = Chem.Mol(mol)
+    Chem.AssignStereochemistry(drawn, cleanIt=True, force=True)
+    Chem.AssignStereochemistryFrom3D(built)
+    for atom in drawn.GetAtoms():
+        if atom.HasProp("_CIPCode"):
+            other = built.GetAtomWithIdx(atom.GetIdx())
+            if (
+                not other.HasProp("_CIPCode")
+                or other.GetProp("_CIPCode") != atom.GetProp("_CIPCode")
+            ):
+                return True
+    defined = (
+        Chem.BondStereo.STEREOE,
+        Chem.BondStereo.STEREOZ,
+        Chem.BondStereo.STEREOCIS,
+        Chem.BondStereo.STEREOTRANS,
+    )
+    return any(
+        bond.GetStereo() in defined
+        and built.GetBondWithIdx(bond.GetIdx()).GetStereo() != bond.GetStereo()
+        for bond in drawn.GetBonds()
+    )
+
+
+def has_open_bond(mol, bonds):
+    """True if one of the *bonds* (atom pairs) is far longer than a bond."""
+    table = Chem.GetPeriodicTable()
+    positions = mol.GetConformer()
+    for begin, end in bonds:
+        radii = sum(
+            table.GetRcovalent(mol.GetAtomWithIdx(i).GetAtomicNum())
+            for i in (begin, end)
+        )
+        distance = positions.GetAtomPosition(begin).Distance(
+            positions.GetAtomPosition(end)
+        )
+        if distance > 1.3 * radii:
+            return True
+    return False
 
 
 class SettingsDialog(QDialog):
@@ -172,7 +243,9 @@ class StructuralUpdaterPlugin:
         """Replacement for MainWindow.trigger_conversion"""
         # Check if a temporary conversion mode is set (via right-click menu)
         # If so, we must respect it and bypass our "Apply" logic.
-        temp_mode = getattr(self.mw, "_temp_conv_mode", None)
+        temp_mode = getattr(self.mw, "_temp_conv_mode", None) or vars(
+            self.mw.compute_manager
+        ).get("_pending_conversion_mode")
 
         # 1. Check if we should use our logic
         # Only use our logic if Plugin is Enabled AND Apply Mode is active AND No temp mode override
@@ -288,6 +361,7 @@ class StructuralUpdaterPlugin:
 
         # Build Coord Map for New Mol
         matches_count = 0
+        old_to_new = {}
         for atom in new_mol.GetAtoms():
             oid = get_original_id(atom)
             if oid is not None and oid in old_id_to_idx:
@@ -302,6 +376,7 @@ class StructuralUpdaterPlugin:
                     # "Minimum matching using atom id" - we prioritize keeping the scaffold matching.
                     pos = old_conf.GetAtomPosition(old_idx)
                     coord_map[atom.GetIdx()] = pos
+                    old_to_new[old_idx] = atom.GetIdx()
                     matches_count += 1
 
                     # Restore Hydrogen Fixation (User Request)
@@ -331,6 +406,7 @@ class StructuralUpdaterPlugin:
                             h_old = old_neighbors[i]
                             h_pos = old_conf.GetAtomPosition(h_old.GetIdx())
                             coord_map[h_new.GetIdx()] = h_pos
+                            old_to_new[h_old.GetIdx()] = h_new.GetIdx()
 
         # If no matching data or too few matches to define orientation, generate from scratch
         # We generally need at least 3 points to define 3D orientation.
@@ -344,6 +420,23 @@ class StructuralUpdaterPlugin:
             )
             self.force_full_conversion()
             return
+
+        # Bonds that are new or of another order between two atoms kept in place
+        new_to_old = {new: old for old, new in old_to_new.items()}
+        changed_bonds = []
+        for bond in new_mol.GetBonds():
+            pair = (bond.GetBeginAtomIdx(), bond.GetEndAtomIdx())
+            if all(i in new_to_old for i in pair):
+                old_bond = old_mol.GetBondBetweenAtoms(*(new_to_old[i] for i in pair))
+                if old_bond is None or old_bond.GetBondType() != bond.GetBondType():
+                    changed_bonds.append(pair)
+
+        def make_force_field():
+            if AllChem.MMFFHasAllMoleculeParams(new_mol):
+                return AllChem.MMFFGetMoleculeForceField(
+                    new_mol, AllChem.MMFFGetMoleculeProperties(new_mol)
+                )
+            return AllChem.UFFGetMoleculeForceField(new_mol)
 
         try:
             # 4. Constrained Embedding with RDKit
@@ -404,12 +497,7 @@ class StructuralUpdaterPlugin:
             # Optimization (constrained) via UFF
             try:
                 # Use UFF ForceField to optimize new atoms while keeping old atoms fixed
-                if AllChem.MMFFHasAllMoleculeParams(new_mol):
-                    ff = AllChem.MMFFGetMoleculeForceField(
-                        new_mol, AllChem.MMFFGetMoleculeProperties(new_mol)
-                    )
-                else:
-                    ff = AllChem.UFFGetMoleculeForceField(new_mol)
+                ff = make_force_field()
 
                 if ff:
                     # Add fixed point constraints for all matched atoms
@@ -418,12 +506,25 @@ class StructuralUpdaterPlugin:
 
                     # Minimize with iteration limit to prevent hanging on complex/strained systems
                     ff.Minimize(maxIts=200)
+
+                if ff and changed_bonds:
+                    # Two fixed atoms cannot close a bond drawn between them
+                    ff = make_force_field()
+                    ff.Minimize(maxIts=500)
             except (RuntimeError, AttributeError, KeyError, TypeError, ValueError):
                 # If optimization explodes (e.g. Invariant Violation), fallback is safer
                 # print(f"[{PLUGIN_NAME}] Optimization failed: {e}") # Suppress scary error
                 self.context.show_status_message(
                     "Notice: Structure optimization unstable. Re-generating full 3D structure...",
                     5000,
+                )
+                self.force_full_conversion()
+                return
+
+            if has_open_bond(new_mol, changed_bonds) or stereo_differs(new_mol):
+                self.context.show_status_message(
+                    "Notice: The old 3D positions do not fit the new bonds or "
+                    "stereochemistry. Performing full conversion."
                 )
                 self.force_full_conversion()
                 return
@@ -443,10 +544,13 @@ class StructuralUpdaterPlugin:
             for atom in new_mol.GetAtoms()
             if (oid := get_original_id(atom)) is not None
         }
+        dropped = renumber_constraints(self.context, old_to_new)
         # # [DIRECT ACCESS] to core handler
         self.mw.compute_manager.on_calculation_finished(new_mol)
 
-        self.context.show_status_message("Applied 2D changes to 3D structure.")
+        self.context.show_status_message(
+            "Applied 2D changes to 3D structure." + constraints_note(dropped)
+        )
 
 
 def initialize(context):

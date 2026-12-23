@@ -652,6 +652,9 @@ class _RealContext:
     def register_window(self, key, win):
         self.windows[key] = win
 
+    def get_current_file(self):
+        return self._mw.init_manager.current_file_path
+
     def show_status_message(self, msg):
         self.status_messages.append(msg)
 

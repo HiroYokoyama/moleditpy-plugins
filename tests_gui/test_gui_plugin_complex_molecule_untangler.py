@@ -96,6 +96,7 @@ class TestUntanglerDialog:
 
     def test_on_finished_success_updates_molecule(self, dlg, no_msgbox):
         new_mol = MagicMock()
+        dlg.target_mol = dlg.context.current_mol
         dlg.on_finished(new_mol, "Processed 5 bonds.")
         assert dlg.context.current_mol is new_mol
         dlg.context.refresh_3d_view.assert_called_once()
@@ -189,7 +190,7 @@ class _FakeWorkMolGui:
         self.conf = MagicMock(name="conf")
 
     def GetSubstructMatches(self, patt):
-        return self.matches
+        return () if patt.startswith("[CX3]") else self.matches
 
     def GetAtomWithIdx(self, idx):
         neighbors = {1: [0, 2], 2: [1, 3]}
@@ -202,7 +203,7 @@ class _FakeWorkMolGui:
 def _patch_chem(monkeypatch, work_mol, ff=None, uff=None, props_ok=True):
     chem = MagicMock()
     chem.Mol.return_value = work_mol
-    chem.MolFromSmarts.return_value = "SMARTS"
+    chem.MolFromSmarts.side_effect = lambda smarts: smarts
 
     allchem = MagicMock()
     allchem.MMFFGetMoleculeProperties.return_value = MagicMock() if props_ok else None
@@ -378,3 +379,26 @@ class TestUntangleWorkerRunReal:
         w.run()
         assert results["new_mol"] is None
         assert results["msg"] == "boom"
+
+
+class TestUntangleRealMolecule:
+    @pytest.mark.parametrize("smiles", ["CCC(=O)NCC", "CCC(=O)OCC", "CCC(=N)NCC"])
+    def test_amide_and_ester_bonds_are_not_rotated(self, qapp, smiles):
+        Chem = pytest.importorskip("rdkit.Chem")
+        AllChem = pytest.importorskip("rdkit.Chem.AllChem")
+        mod = load_plugin_for_gui(UNTANGLER_PATH)
+        mol = Chem.AddHs(Chem.MolFromSmiles(smiles))
+        AllChem.EmbedMolecule(mol, randomSeed=1)
+        carbonyl = Chem.MolFromSmarts("[O,N]=C-[N,O]")
+        rotated = []
+        real_set = mod.rdMolTransforms.SetDihedralDeg
+        mod.rdMolTransforms = MagicMock(wraps=mod.rdMolTransforms)
+        mod.rdMolTransforms.SetDihedralDeg.side_effect = lambda conf, *a: (
+            rotated.append(frozenset(a[1:3])),
+            real_set(conf, *a),
+        )
+        mod.UntangleWorker(mol, max_iter=200).run()
+        planar = {frozenset(m[1:3]) for m in mol.GetSubstructMatches(carbonyl)}
+        assert rotated
+        assert planar
+        assert not planar & set(rotated)

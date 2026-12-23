@@ -7,7 +7,7 @@ import logging
 
 # --- Plugin Basic Information ---
 PLUGIN_NAME = "Paste from ChemDraw"
-PLUGIN_VERSION = "2026.12.23"
+PLUGIN_VERSION = "2026.12.24"
 PLUGIN_SUPPORTED_MOLEDITPY_VERSION = ">=5.0.0, <6.0.0"
 PLUGIN_AUTHOR = "HiroYokoyama"
 PLUGIN_DESCRIPTION = "Paste chemical structures from ChemDraw clipboard data. Developed on ChemDraw version 25.5."
@@ -74,6 +74,10 @@ def run(context):
                 byte_data = mime_data.data(fmt)
                 if byte_data.isEmpty():
                     continue
+
+                mol_text = _text_from_length_prefixed(byte_data.data())
+                if mol_text:
+                    break
 
                 # Try multiple decodings for Windows clipboard compatibility
                 success = False
@@ -178,7 +182,10 @@ def run(context):
                 sy = -(pos.y - cy) * SCALE_FACTOR + view_center.y()
 
                 a_id = context.scene.create_atom(
-                    atom.GetSymbol(), QPointF(sx, sy), charge=atom.GetFormalCharge()
+                    atom.GetSymbol(),
+                    QPointF(sx, sy),
+                    charge=atom.GetFormalCharge(),
+                    radical=atom.GetNumRadicalElectrons(),
                 )
                 rdkit_idx_to_item[i] = context.scene.atom_items[a_id]
 
@@ -207,6 +214,34 @@ def run(context):
         # Failure Message
         msg = "No valid MDLCT data found in clipboard."
         QMessageBox.warning(main_window, PLUGIN_NAME, msg)
+
+
+def _text_from_length_prefixed(data):
+    """
+    Molfile text from data in which each line follows a byte holding its length.
+
+    Returns None unless the lengths fit the whole data and give a V2000 or V3000
+    counts line on line 4 and an M  END.
+    """
+    if not isinstance(data, (bytes, bytearray)):
+        return None
+    lines = []
+    pos = 0
+    while pos < len(data):
+        end = pos + 1 + data[pos]
+        if end > len(data):
+            return None
+        lines.append(bytes(data[pos + 1 : end]))
+        pos = end
+        if lines[-1].startswith(b"M  END"):
+            break
+    else:
+        return None
+    if data[pos:].strip(b"\x00") or len(lines) < 5:
+        return None
+    if b"V2000" not in lines[3] and b"V3000" not in lines[3]:
+        return None
+    return "\n".join(line.decode("latin-1") for line in lines)
 
 
 def _mol_from_block(block):
@@ -262,6 +297,9 @@ def reconstruct_from_flat_text(text):
 
     # Sanitize: Remove non-printable characters (control chars like \x01, \x16 etc.)
     # Keep only standard printable ASCII (0x20-0x7E) and whitespace (\r, \n, \t)
+    # A length byte in front of a property line can be a printable character
+    # ("!" for three charges); glued to the M, it hid the whole line.
+    text = re.sub(r"[^\s\d]?(M\s+(?:CHG|RAD|ISO|END)\b)", r" \1", text)
     len(text)
     text = re.sub(r"[^\x20-\x7E\s]", "", text)
     # if len(text) != original_len:

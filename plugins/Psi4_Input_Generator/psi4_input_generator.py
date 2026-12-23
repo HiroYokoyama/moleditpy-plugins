@@ -23,7 +23,7 @@ from PySide6.QtCore import Qt
 from rdkit import Chem
 
 PLUGIN_NAME = "Psi4 Input Generator"
-PLUGIN_VERSION = "2026.11.14"
+PLUGIN_VERSION = "2026.12.24"
 PLUGIN_SUPPORTED_MOLEDITPY_VERSION = ">=5.0.0, <6.0.0"
 PLUGIN_AUTHOR = "HiroYokoyama"
 PLUGIN_DESCRIPTION = "Generates input files for Psi4 quantum chemistry calculations."
@@ -31,6 +31,9 @@ SETTINGS_FILE = os.path.join(os.path.dirname(__file__), "psi4_input_generator.js
 
 
 JOB_MANAGER_PLUGIN_NAME = "Job Manager"
+
+# First entry of the preset list: keep the settings as they are.
+NO_PRESET = "(none)"
 
 
 def find_job_manager(main_window):
@@ -56,6 +59,7 @@ class Psi4SetupDialog(QDialog):
     saved_path = None  # the last file written by save_file
     _saved_preview = None  # the preview text when it was written
     _quiet_save = False  # skip the "File saved" box when submitting
+    _auto_reference = "rks"  # the last reference that was set automatically
 
     def __init__(self, parent=None, mol=None, filename=None):
         super().__init__(parent)
@@ -250,21 +254,20 @@ class Psi4SetupDialog(QDialog):
         # Determine if DFT or WF
         is_dft = method not in ["scf", "mp2", "ccsd", "ccsd(t)"]
 
-        # Block signals to prevent update_preview from being called multiple times
-        self.ref_combo.blockSignals(True)
+        # The first valid reference is the default (UHF for open shell WF).
         if is_dft:
-            # RKS or UKS
-            if mult == 1:
-                self.ref_combo.setCurrentText("rks")
-            else:
-                self.ref_combo.setCurrentText("uks")
+            valid = ["rks", "uks"] if mult == 1 else ["uks"]
         else:
-            # RHF, UHF, ROHF
-            if mult == 1:
-                self.ref_combo.setCurrentText("rhf")
-            else:
-                self.ref_combo.setCurrentText("uhf")  # Default to UHF for open shell WF
-        self.ref_combo.blockSignals(False)
+            valid = ["rhf", "uhf", "rohf"] if mult == 1 else ["uhf", "rohf"]
+
+        # Keep a reference chosen by the user or by a preset.
+        current = self.ref_combo.currentText()
+        if current == self._auto_reference or current not in valid:
+            self._auto_reference = valid[0]
+            # Block signals to prevent update_preview from being called multiple times
+            self.ref_combo.blockSignals(True)
+            self.ref_combo.setCurrentText(valid[0])
+            self.ref_combo.blockSignals(False)
 
         self.update_preview()
 
@@ -416,6 +419,7 @@ class Psi4SetupDialog(QDialog):
         current = self.preset_combo.currentText()
         self.preset_combo.blockSignals(True)
         self.preset_combo.clear()
+        self.preset_combo.addItem(NO_PRESET)
         self.preset_combo.addItems(sorted(self.presets_data.keys()))
         if current in self.presets_data:
             self.preset_combo.setCurrentText(current)
@@ -450,7 +454,9 @@ class Psi4SetupDialog(QDialog):
         self.mem_spin.blockSignals(False)
         self.thread_spin.blockSignals(False)
 
-        self.update_preview()
+        # Replaces the preset's reference only if the multiplicity rules it out
+        self._auto_reference = None
+        self.update_auto_reference()
 
     def save_preset_dialog(self):
         name, ok = QInputDialog.getText(self, "Save Preset", "Preset Name:")
@@ -469,7 +475,7 @@ class Psi4SetupDialog(QDialog):
 
     def delete_preset(self):
         name = self.preset_combo.currentText()
-        if not name:
+        if name not in self.presets_data:
             return
         confirm = QMessageBox.question(self, "Confirm", f"Delete preset '{name}'?")
         if confirm == QMessageBox.StandardButton.Yes:

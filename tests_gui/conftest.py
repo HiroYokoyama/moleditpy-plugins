@@ -276,7 +276,7 @@ def _ensure_app() -> Path:
                 "--depth",
                 "1",
                 "--branch",
-                os.environ.get("MOLEDITPY_REF", "migrate/pyside6-without-openbabel"),
+                os.environ.get("MOLEDITPY_REF", "main"),
                 "https://github.com/HiroYokoyama/python_molecular_editor.git",
                 str(_APP_DIR),
             ],

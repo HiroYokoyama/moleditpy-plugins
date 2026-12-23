@@ -1,5 +1,5 @@
 PLUGIN_NAME = "Compound Info Report"
-PLUGIN_VERSION = "2026.12.23"
+PLUGIN_VERSION = "2026.12.24"
 PLUGIN_SUPPORTED_MOLEDITPY_VERSION = ">=5.0.0, <6.0.0"
 PLUGIN_AUTHOR = "HiroYokoyama"
 PLUGIN_DESCRIPTION = "Generate a compound info report with properties, adducts, and structure. Useful for organic synthesis experiments."
@@ -206,15 +206,16 @@ class PubChemFetcher:
     @staticmethod
     def extract_cas(synonyms):
         """Extract potential CAS numbers from synonyms list."""
-        cas_list = set()
+        cas_list = []
         for syn in synonyms:
             if not isinstance(syn, str) or not re.fullmatch(r"[1-9]\d{1,6}-\d{2}-\d", syn):
                 continue
             digits = syn.replace("-", "")
             checksum = sum(i * int(d) for i, d in enumerate(reversed(digits[:-1]), 1)) % 10
-            if checksum == int(digits[-1]):
-                cas_list.add(syn)
-        return sorted(cas_list)[:5]
+            if checksum == int(digits[-1]) and syn not in cas_list:
+                cas_list.append(syn)
+        # PubChem lists the main number first
+        return cas_list[:5]
 
 
 class ReportDialog(QDialog):
