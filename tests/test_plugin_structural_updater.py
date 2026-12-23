@@ -567,8 +567,9 @@ class TestApplyChangesToThreeD:
     def _make_mols(self, n=4, matched=True):
         new_atoms = [RAtom(6, oid=(i if matched else 100 + i)) for i in range(n)]
         old_atoms = [RAtom(6, oid=i) for i in range(n)]
-        coords = [(float(i), 0.0, 0.0) for i in range(n)]
-        return RMol(new_atoms, coords), RMol(old_atoms, coords)
+        new_atoms.append(RAtom(6))  # drawn new: without it nothing is built
+        coords = [(float(i), 0.0, 0.0) for i in range(n + 1)]
+        return RMol(new_atoms, coords), RMol(old_atoms, coords[:n])
 
     def _inst(self, mod, new_mol, old_mol, mw=None):
         inst = object.__new__(mod.StructuralUpdaterPlugin)
@@ -820,7 +821,7 @@ class TestApplyChecksTheResult:
         chem.AssignStereochemistry(mol, cleanIt=True, force=True)
         return mol
 
-    def _apply(self, old_smiles, new_smiles, constraints=()):
+    def _apply(self, old_smiles, new_smiles, constraints=(), positions=None):
         chem = pytest.importorskip("rdkit.Chem")
         all_chem = pytest.importorskip("rdkit.Chem.AllChem")
         with mock_optional_imports():
@@ -829,6 +830,8 @@ class TestApplyChecksTheResult:
         old = chem.AddHs(self._drawn(chem, old_smiles))
         assert all_chem.EmbedMolecule(old, randomSeed=7) == 0
         all_chem.MMFFOptimizeMolecule(old)
+        for i, xyz in enumerate(positions or ()):
+            old.GetConformer().SetAtomPosition(i, xyz)
 
         inst = object.__new__(mod.StructuralUpdaterPlugin)
         inst.context = MagicMock()
@@ -893,6 +896,32 @@ class TestApplyChecksTheResult:
                     conf.GetAtomPosition(bond.GetEndAtomIdx())
                 )
                 assert length < 1.7
+
+    # Mg, N, C and five H; the C-N bond is longer than any force field gives.
+    AMMINE = [
+        (0.0, 0.0, 0.0), (0.0, 0.0, 2.15), (1.5, 0.0, 2.7),
+        (-0.5, 0.85, 2.5), (-0.5, -0.85, 2.5),
+        (2.1, 0.9, 2.4), (2.1, -0.9, 2.4), (1.4, 0.0, 3.8),
+    ]
+
+    @pytest.mark.parametrize(
+        "new", ["[Mg+2:1].[NH2:2][CH3:3]", "[Mg+2:1]<-[NH2:2][CH3:3]"]
+    )
+    def test_atoms_that_are_in_place_are_not_moved(self, new):
+        """A bond drawn between atoms at bond distance optimized everything."""
+        _inst, mol = self._apply(
+            "[Mg+2:1].[NH2:2][CH3:3]", new, positions=self.AMMINE
+        )
+        found = mol.GetConformer()
+        for i, xyz in enumerate(self.AMMINE):
+            assert tuple(found.GetAtomPosition(i)) == pytest.approx(xyz, abs=1e-9)
+        assert mol.GetNumBonds() == 6 + ("<-" in new)
+
+    def test_changed_bond_order_is_still_optimized(self):
+        _inst, mol = self._apply("[CH3:1][O-:2]", "[CH2:1]=[O:2]")
+        if mol is not None:
+            conf = mol.GetConformer()
+            assert conf.GetAtomPosition(0).Distance(conf.GetAtomPosition(1)) < 1.27
 
     def test_constraints_follow_the_new_numbers(self):
         """Regression: hydrogens are renumbered when a heavy atom is added."""

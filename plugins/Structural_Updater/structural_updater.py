@@ -13,7 +13,7 @@ from rdkit import Chem
 from rdkit.Chem import AllChem
 
 PLUGIN_NAME = "Structural Updater"
-PLUGIN_VERSION = "2026.12.24"
+PLUGIN_VERSION = "2026.12.24.1"
 PLUGIN_SUPPORTED_MOLEDITPY_VERSION = ">=5.0.0, <6.0.0"
 PLUGIN_AUTHOR = "HiroYokoyama"
 PLUGIN_DESCRIPTION = "Applies 2D structural changes to 3D conformation without full re-embedding."
@@ -77,21 +77,30 @@ def stereo_differs(mol):
     )
 
 
-def has_open_bond(mol, bonds):
-    """True if one of the *bonds* (atom pairs) is far longer than a bond."""
+def place_atoms(mol, coord_map):
+    """Give *mol* one conformer with exactly the positions of *coord_map*."""
+    conformer = Chem.Conformer(mol.GetNumAtoms())
+    conformer.Set3D(True)
+    for idx, position in coord_map.items():
+        conformer.SetAtomPosition(idx, position)
+    mol.RemoveAllConformers()
+    mol.AddConformer(conformer, assignId=True)
+
+
+def at_bond_distance(mol, begin, end, tolerance):
+    """True if two atoms are within *tolerance* times the sum of their radii."""
     table = Chem.GetPeriodicTable()
     positions = mol.GetConformer()
-    for begin, end in bonds:
-        radii = sum(
-            table.GetRcovalent(mol.GetAtomWithIdx(i).GetAtomicNum())
-            for i in (begin, end)
-        )
-        distance = positions.GetAtomPosition(begin).Distance(
-            positions.GetAtomPosition(end)
-        )
-        if distance > 1.3 * radii:
-            return True
-    return False
+    radii = sum(
+        table.GetRcovalent(mol.GetAtomWithIdx(i).GetAtomicNum()) for i in (begin, end)
+    )
+    distance = positions.GetAtomPosition(begin).Distance(positions.GetAtomPosition(end))
+    return distance <= tolerance * radii
+
+
+def has_open_bond(mol, bonds, tolerance=1.3):
+    """True if one of the *bonds* (atom pairs) is far longer than a bond."""
+    return any(not at_bond_distance(mol, *pair, tolerance) for pair in bonds)
 
 
 class SettingsDialog(QDialog):
@@ -359,6 +368,15 @@ class StructuralUpdaterPlugin:
             sig.sort()
             return sig
 
+        def only_joined_in_place(old_at, old_env, new_env):
+            """True if the only change is a bond to an atom at bond distance."""
+            added = [entry for entry in new_env if entry not in old_env]
+            return len(new_env) == len(old_env) + len(added) and all(
+                nid in old_id_to_idx
+                and at_bond_distance(old_mol, old_at.GetIdx(), old_id_to_idx[nid], 1.1)
+                for nid, _type, _number in added
+            )
+
         # Build Coord Map for New Mol
         matches_count = 0
         old_to_new = {}
@@ -385,7 +403,9 @@ class StructuralUpdaterPlugin:
                     new_env = get_env_signature(atom)
                     old_env = get_env_signature(old_atom)
 
-                    if new_env == old_env:
+                    if new_env == old_env or only_joined_in_place(
+                        old_atom, old_env, new_env
+                    ):
                         # Environment conserved: Fix Hydrogens as well
                         new_neighbors = [
                             nbr
@@ -424,12 +444,14 @@ class StructuralUpdaterPlugin:
         # Bonds that are new or of another order between two atoms kept in place
         new_to_old = {new: old for old, new in old_to_new.items()}
         changed_bonds = []
+        order_changed = False
         for bond in new_mol.GetBonds():
             pair = (bond.GetBeginAtomIdx(), bond.GetEndAtomIdx())
             if all(i in new_to_old for i in pair):
                 old_bond = old_mol.GetBondBetweenAtoms(*(new_to_old[i] for i in pair))
                 if old_bond is None or old_bond.GetBondType() != bond.GetBondType():
                     changed_bonds.append(pair)
+                    order_changed = order_changed or old_bond is not None
 
         def make_force_field():
             if AllChem.MMFFHasAllMoleculeParams(new_mol):
@@ -437,6 +459,16 @@ class StructuralUpdaterPlugin:
                     new_mol, AllChem.MMFFGetMoleculeProperties(new_mol)
                 )
             return AllChem.UFFGetMoleculeForceField(new_mol)
+
+        # Nothing to build if every atom has its position and the new bonds, such
+        # as those to a metal, join atoms that are at bond distance already.
+        if len(coord_map) == new_mol.GetNumAtoms() and not order_changed:
+            place_atoms(new_mol, coord_map)
+            if not has_open_bond(new_mol, changed_bonds, 1.1) and not stereo_differs(
+                new_mol
+            ):
+                self._show_applied(new_mol, old_to_new, get_original_id)
+                return
 
         try:
             # 4. Constrained Embedding with RDKit
@@ -535,6 +567,10 @@ class StructuralUpdaterPlugin:
             return
 
         # 5. Success - Update UI
+        self._show_applied(new_mol, old_to_new, get_original_id)
+
+    def _show_applied(self, new_mol, old_to_new, get_original_id):
+        """Hand the finished molecule to the host."""
         # A bare molecule carries no worker number, so the host relabels its atoms
         # from original_atom_properties. That still holds the numbers of the last
         # full conversion; after a deletion they are shifted and the next Apply

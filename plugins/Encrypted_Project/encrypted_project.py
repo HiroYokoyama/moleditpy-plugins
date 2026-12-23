@@ -5,6 +5,7 @@ import os
 import json
 import base64
 import stat
+import struct
 import tempfile
 import inspect
 
@@ -24,11 +25,46 @@ except ImportError:
     CRYPTOGRAPHY_AVAILABLE = False
 
 PLUGIN_NAME = "Encrypted Project"
-PLUGIN_VERSION = "2026.12.24"
+PLUGIN_VERSION = "2026.12.24.1"
 PLUGIN_SUPPORTED_MOLEDITPY_VERSION = ">=5.0.0, <6.0.0"
 PLUGIN_AUTHOR = "HiroYokoyama"
 PLUGIN_DEPENDENCIES = ["cryptography"]
 MAX_PROJECT_BYTES = 64 * 1024 * 1024
+
+# A file is MAGIC + version (1 byte) + PBKDF2 rounds (4 bytes, big-endian)
+# + salt (16) + Fernet token. Files from before 2026.12.24.1 start with the salt.
+MAGIC = b"PMEENC\r\n"
+FORMAT_VERSION = 1
+HEADER = struct.Struct(">8sBI")
+KDF_ROUNDS = 1_200_000  # as the cryptography library recommends for Fernet
+OLD_KDF_ROUNDS = 100_000
+MAX_KDF_ROUNDS = 10_000_000
+
+
+def pack_file(rounds, salt, token):
+    """Content of a .pmeenc file."""
+    return HEADER.pack(MAGIC, FORMAT_VERSION, rounds) + salt + token
+
+
+def unpack_file(content):
+    """Return (rounds, salt, token) of a .pmeenc file of either format."""
+    rounds = OLD_KDF_ROUNDS
+    if content.startswith(MAGIC):
+        if len(content) < HEADER.size:
+            raise ValueError("Encrypted project is truncated.")
+        _magic, version, rounds = HEADER.unpack_from(content)
+        if version != FORMAT_VERSION:
+            raise ValueError(
+                "The file was written by a newer version of Encrypted Project. "
+                "Update the plugin."
+            )
+        if not OLD_KDF_ROUNDS <= rounds <= MAX_KDF_ROUNDS:
+            raise ValueError("The encrypted project is damaged.")
+        content = content[HEADER.size :]
+    salt, token = content[:16], content[16:]
+    if len(salt) != 16 or not token:
+        raise ValueError("Encrypted project is truncated.")
+    return rounds, salt, token
 
 
 def _call_original(method, args, kwargs):
@@ -88,6 +124,7 @@ class PmeencPlugin:
         self._warned_unprotected = False
         self.current_key = None  # Store the derived key
         self.current_salt = None  # Store the salt used for the key
+        self.current_rounds = KDF_ROUNDS  # Rounds the key was derived with
 
     def initialize(self):
         if not CRYPTOGRAPHY_AVAILABLE:
@@ -123,6 +160,8 @@ class PmeencPlugin:
             return
         self.current_key = previous.current_key
         self.current_salt = previous.current_salt
+        # An instance from before 2026.12.24.1 has no such attribute.
+        self.current_rounds = getattr(previous, "current_rounds", OLD_KDF_ROUNDS)
         previous.current_key = None
         previous.current_salt = None
         # A hook that has to stay below another plugin's passes everything on.
@@ -349,12 +388,12 @@ class PmeencPlugin:
         if self._is_encrypted_document() and not self._plain_save_confirmed:
             self._apply_patches()
 
-    def derive_key(self, password: str, salt: bytes) -> bytes:
+    def derive_key(self, password: str, salt: bytes, rounds: int = KDF_ROUNDS) -> bytes:
         kdf = PBKDF2HMAC(
             algorithm=hashes.SHA256(),
             length=32,
             salt=salt,
-            iterations=100000,
+            iterations=rounds,
         )
         return base64.urlsafe_b64encode(kdf.derive(password.encode()))
 
@@ -441,6 +480,7 @@ class PmeencPlugin:
         ):
             key = self.current_key
             salt = self.current_salt
+            rounds = self.current_rounds
         else:
             # Export menu or no cached key: prompt for password
             password = self._ask_new_password(
@@ -454,7 +494,8 @@ class PmeencPlugin:
 
             # Derive new key with fresh salt
             salt = os.urandom(16)
-            key = self.derive_key(password, salt)
+            rounds = KDF_ROUNDS
+            key = self.derive_key(password, salt, rounds)
 
         try:
             # Prepare data
@@ -467,7 +508,6 @@ class PmeencPlugin:
             f = Fernet(key)
             encrypted_data = f.encrypt(raw_data)
 
-            # Store: [Salt(16)] + [EncryptedData]
             # A symbolic link stays one: the file it points to is replaced.
             destination = os.path.realpath(file_path)
             try:
@@ -479,8 +519,7 @@ class PmeencPlugin:
             )
             try:
                 with os.fdopen(fd, 'wb') as file:
-                    file.write(salt)
-                    file.write(encrypted_data)
+                    file.write(pack_file(rounds, salt, encrypted_data))
                     file.flush()
                     os.fsync(file.fileno())
                 if existing_mode is not None:
@@ -494,6 +533,7 @@ class PmeencPlugin:
             # Update app state
             self.current_key = key
             self.current_salt = salt
+            self.current_rounds = rounds
             self.mw.state_manager.has_unsaved_changes = False
             self.mw.init_manager.current_file_path = file_path
             self.context.refresh_ui()
@@ -540,14 +580,12 @@ class PmeencPlugin:
 
             try:
                 with open(file_path, "rb") as file:
-                    salt = file.read(16)
-                    encrypted_data = file.read(MAX_PROJECT_BYTES * 2 + 1)
-                if len(salt) != 16 or not encrypted_data:
-                    raise ValueError("Encrypted project is truncated.")
+                    content = file.read(MAX_PROJECT_BYTES * 2 + HEADER.size + 17)
+                rounds, salt, encrypted_data = unpack_file(content)
                 if len(encrypted_data) > MAX_PROJECT_BYTES * 2:
                     raise ValueError("Encrypted project exceeds the size limit.")
 
-                key = self.derive_key(password, salt)
+                key = self.derive_key(password, salt, rounds)
                 f = Fernet(key)
 
                 try:
@@ -566,6 +604,11 @@ class PmeencPlugin:
                 json_data = json.loads(decrypted_data.decode("utf-8"))
                 _check_project(json_data)
 
+                if rounds < KDF_ROUNDS:
+                    # The next save protects the password with more rounds.
+                    rounds, salt = KDF_ROUNDS, os.urandom(16)
+                    key = self.derive_key(password, salt, rounds)
+
                 # As the host does for .pmeprj: ask about unsaved changes, then
                 # clear, so no plugin data of the previous project stays behind.
                 if not self.mw.edit_actions_manager.clear_all():
@@ -577,6 +620,7 @@ class PmeencPlugin:
                 # Reset app state to loaded file
                 self.current_key = key
                 self.current_salt = salt
+                self.current_rounds = rounds
                 self.mw.state_manager.reset_undo_stack()
                 self.mw.state_manager.has_unsaved_changes = False
                 self.mw.init_manager.current_file_path = file_path
