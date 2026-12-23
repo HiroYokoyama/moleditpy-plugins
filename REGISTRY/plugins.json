@@ -2512,7 +2512,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "OPSIN Name to Structure",
-    "version": "2.0.3",
+    "version": "2.0.4",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_opsin_name_to_structure",
@@ -2523,9 +2523,9 @@
     "dependencies": [
       "py2opsin"
     ],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_opsin_name_to_structure/releases/download/v2.0.3/opsin_name_to_structure_2.0.3.zip",
-    "lastUpdated": "2026-12-16",
-    "sha256": "80c6d43a1de6bef9e8bf4938c79406abb38336c6b65f3e98c6c3793ad5039d34",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_opsin_name_to_structure/releases/download/v2.0.4/opsin_name_to_structure_2.0.4.zip",
+    "lastUpdated": "2026-12-23",
+    "sha256": "cb5e2ca1e7ec6f6026939dbefc159cd216df981dca30105ef3e8b7e86e5d527d",
     "firstAppeared": "2026-08-22",
     "supported_python_version": ">=3.9",
     "supported_os": [
