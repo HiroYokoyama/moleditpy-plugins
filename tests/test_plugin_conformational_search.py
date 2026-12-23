@@ -530,6 +530,7 @@ def _dialog_run_search_fn(qmessage=None, worker_cls=None):
             "copy": __import__("copy"),
             "PLUGIN_NAME": "Conformational Search",
             "ConformerSearchWorker": worker_cls or MagicMock(),
+            "Chem": SimpleNamespace(GetMolFrags=lambda mol: ((0,),)),
         },
     )
 
@@ -545,6 +546,7 @@ def _dialog_run_search_self(mol, ff="MMFF94"):
         combo_ff=MagicMock(currentText=lambda: ff),
         spin_confs=MagicMock(value=lambda: 30),
         _set_running=MagicMock(),
+        _preview_on_screen=lambda: False,
         on_progress=MagicMock(),
         on_failed=MagicMock(),
         on_completed=MagicMock(),
@@ -788,6 +790,7 @@ class TestConfSearchAcceptReject:
             target_mol=mol,
             original_coords=["p0", "p1"],
             _shutdown_worker=lambda: True,
+            _preview_on_screen=lambda: True,
         )
         fn(self_)
         assert mol.set_calls == [(0, "p0"), (1, "p1")]
