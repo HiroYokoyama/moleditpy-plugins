@@ -172,6 +172,9 @@ class _FakeAtom:
     def GetSymbol(self):
         return self.symbol
 
+    def GetNumRadicalElectrons(self):
+        return 0
+
     def GetFormalCharge(self):
         return self.charge
 
@@ -249,7 +252,7 @@ class _FakeScene:
         self.bonds_created = []
         self._next_id = 0
 
-    def create_atom(self, symbol, pos, charge=0):
+    def create_atom(self, symbol, pos, charge=0, radical=0):
         atom_id = self._next_id
         self._next_id += 1
         self.data.atoms[atom_id] = {
@@ -429,6 +432,20 @@ class TestPropertyLinesRealRDKit:
         ]
         assert chem.GetFormalCharge(mol) == 0
 
+    def test_property_line_with_a_printable_length_byte(self):
+        """Regression: "!M  CHG  3 ..." (33 characters) lost all charges."""
+        chem = pytest.importorskip("rdkit.Chem")
+        with mock_optional_imports():
+            mod = load_plugin(CHEMDRAW_PATH)
+        mod.Chem = chem
+        expected = chem.MolFromSmiles("[O-]C(=O)CC([O-])C[N+](C)(C)C")
+        block = chem.MolToMolBlock(expected)
+        flat = " ".join(block.split()).replace("M CHG", "!M  CHG")
+        mol = mod.reconstruct_from_flat_text(flat)
+        assert [a.GetFormalCharge() for a in mol.GetAtoms()] == [
+            a.GetFormalCharge() for a in expected.GetAtoms()
+        ]
+
     def test_isotopes_and_radicals_stay_on_their_atoms(self):
         chem, mol = self._paste_flat("[13CH3]C[15NH2]")
         assert [a.GetIsotope() for a in mol.GetAtoms()] == [13, 0, 15]
@@ -438,3 +455,29 @@ class TestPropertyLinesRealRDKit:
     def test_unreadable_property_line_is_left_as_it_is(self):
         assert _chemdraw._property_line(["M", "CHG", "1", "x", "1"]) == "M  CHG  1  x  1"
         assert _chemdraw._property_line(["M", "ALS", "1"]) == "M  ALS  1"
+
+
+class TestLengthPrefixedLines:
+    LINES = [
+        b"name", b"  ChemDraw", b"",
+        b"  1  0  0  0  0  0  0  0  0  0999 V2000",
+        b"    0.0000    0.0000    0.0000 N   0  0  0  0  0  0  0  0  0  0  0  0",
+        b"M  CHG  1   1   1", b"M  END",
+    ]
+
+    @staticmethod
+    def _pack(lines):
+        return b"".join(bytes([len(line)]) + line for line in lines)
+
+    def test_original_lines_come_back(self):
+        text = _chemdraw._text_from_length_prefixed(self._pack(self.LINES) + b"\x00")
+        assert text == b"\n".join(self.LINES).decode()
+
+    @pytest.mark.parametrize("sep", [b"\n", b"\r\n", b" "])
+    def test_ordinary_text_is_not_taken_for_it(self, sep):
+        assert _chemdraw._text_from_length_prefixed(sep.join(self.LINES)) is None
+
+    def test_wrong_lengths_are_refused(self):
+        data = self._pack(self.LINES)
+        assert _chemdraw._text_from_length_prefixed(data[:-3]) is None
+        assert _chemdraw._text_from_length_prefixed(data + b"rest") is None

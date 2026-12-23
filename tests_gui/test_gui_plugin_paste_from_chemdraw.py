@@ -171,6 +171,9 @@ class _FakeAtom:
     def GetSymbol(self):
         return "C"
 
+    def GetNumRadicalElectrons(self):
+        return 0
+
     def GetFormalCharge(self):
         return 0
 
@@ -460,6 +463,9 @@ class _FakeAtomN:
     def GetSymbol(self):
         return self._symbol
 
+    def GetNumRadicalElectrons(self):
+        return 0
+
     def GetFormalCharge(self):
         return self._charge
 
@@ -547,7 +553,7 @@ class TestDrawingLoopFullFlow:
         ctx.scene.atom_items = {}
         counter = {"n": 0}
 
-        def _create_atom(symbol, pos, charge=0):
+        def _create_atom(symbol, pos, charge=0, radical=0):
             aid = counter["n"]
             counter["n"] += 1
             ctx.scene.atom_items[aid] = MagicMock(atom_id=aid)
@@ -650,7 +656,7 @@ class TestWedgeBondsRealRDKit:
         ctx.scene.atom_items = {}
         symbols = []
 
-        def _create_atom(symbol, pos, charge=0):
+        def _create_atom(symbol, pos, charge=0, radical=0):
             aid = len(symbols)
             symbols.append(symbol)
             ctx.scene.atom_items[aid] = MagicMock(atom_id=aid)
@@ -670,3 +676,35 @@ class TestWedgeBondsRealRDKit:
         ]
         assert bonds == [(0, 1, 0), (0, 2, 0), (0, 3, 1), (0, 4, 2)]
         ctx.push_undo_checkpoint.assert_called_once()
+
+    def test_radical_electrons_reach_the_editor(self, qapp, real_chem):
+        """Regression: TEMPO was pasted as a closed-shell N-O."""
+        mol = real_chem.MolFromSmiles("CC1(C)CCCC(C)(C)N1[O]")
+        ctx = MagicMock()
+        ctx.get_main_window.return_value = None
+        try:
+            qapp.clipboard().setText(real_chem.MolToMolBlock(mol))
+            _chemdraw.run(ctx)
+        finally:
+            qapp.clipboard().clear()
+        radicals = {
+            c.args[0]: c.kwargs["radical"]
+            for c in ctx.scene.create_atom.call_args_list
+        }
+        assert radicals == {"C": 0, "N": 0, "O": 1}
+
+    def test_length_prefixed_lines_are_pasted(self, qapp, real_chem):
+        from PySide6.QtCore import QByteArray, QMimeData
+
+        lines = _STEREO_MOLBLOCK.rstrip("\n").encode().split(b"\n")
+        mime = QMimeData()
+        mime.setData("MDLCT", QByteArray(b"".join(bytes([len(x)]) + x for x in lines)))
+        ctx = MagicMock()
+        ctx.get_main_window.return_value = None
+        try:
+            qapp.clipboard().setMimeData(mime)
+            _chemdraw.run(ctx)
+        finally:
+            qapp.clipboard().clear()
+        assert ctx.scene.create_atom.call_count == 5
+        assert ctx.scene.create_bond.call_count == 4
