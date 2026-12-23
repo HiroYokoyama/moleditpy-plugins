@@ -2661,7 +2661,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "NMR Predictor (CASCADE)",
-    "version": "2.0.5",
+    "version": "2.0.6",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_nmr_predictor_cascade",
@@ -2672,9 +2672,9 @@
     "dependencies": [
       "matplotlib"
     ],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_nmr_predictor_cascade/releases/download/v2.0.5/nmr_predictor_cascade_2.0.5.zip",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_nmr_predictor_cascade/releases/download/v2.0.6/nmr_predictor_cascade_2.0.6.zip",
     "lastUpdated": "2026-12-23",
-    "sha256": "cb1681ac44dad89ee554ad8f49644ac80b673d3a5bba4db49d5942c6b630b15f",
+    "sha256": "392213d0dd9839320834683a5fa1ed8bc7dda2eaa3858ceed9fe9396b609c89b",
     "firstAppeared": "2026-10-06",
     "supported_python_version": ">=3.9",
     "supported_os": [
