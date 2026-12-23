@@ -81,6 +81,21 @@ class TestVectorViewerGetCom:
         com = fn(s)
         assert np.allclose(com, [1.0, 2.0, 3.0])
 
+    def test_ghost_atoms_do_not_count(self):
+        mol = self._mol([(0, 0, 0), (2, 4, 6), (0, 0, 50)])
+        mol.GetAtoms.return_value[2] = SimpleNamespace(GetMass=lambda: 0.0)
+        s = MagicMock()
+        s.context.current_molecule = mol
+        assert np.allclose(self._get_com()(s), [1.0, 2.0, 3.0])
+
+    def test_only_ghost_atoms_are_rejected(self):
+        mol = self._mol([(0, 0, 0)])
+        mol.GetAtoms.return_value = [SimpleNamespace(GetMass=lambda: 0.0)]
+        s = MagicMock()
+        s.context.current_molecule = mol
+        with pytest.raises(ValueError):
+            self._get_com()(s)
+
     def test_no_molecule_returns_origin(self):
         fn = self._get_com()
         s = MagicMock()
@@ -133,6 +148,14 @@ class TestVectorViewerGetAnchor:
     def test_centroid(self):
         s = self._self("centroid", [(0, 0, 0), (0, 0, 9)], numbers=[8, 1])
         assert np.allclose(self._fn()(s), [0.0, 0.0, 4.5])
+
+    def test_centroid_leaves_out_ghost_atoms(self):
+        s = self._self("centroid", [(0, 0, 0), (0, 0, 2), (0, 0, 40)], numbers=[8, 1, 0])
+        assert np.allclose(self._fn()(s), [0.0, 0.0, 1.0])
+
+    def test_centroid_of_ghost_atoms_only(self):
+        s = self._self("centroid", [(0, 0, 0), (0, 0, 4)], numbers=[0, 0])
+        assert np.allclose(self._fn()(s), [0.0, 0.0, 2.0])
 
     def test_center_of_nuclear_charge(self):
         s = self._self("charge", [(0, 0, 0), (0, 0, 9)], numbers=[8, 1])
