@@ -214,6 +214,10 @@ class TestGenerateContent:
         content = self._fn()(_make_self(basis=basis, mol=self._mol(H=1, I=53, Au=79)))
         assert "\necp\n  Au library def2-ecp\n  I library def2-ecp\nend\n" in content
 
+    def test_all_electron_basis_of_iodine_has_no_core_potential(self):
+        content = self._fn()(_make_self(basis="6-311G**", mol=self._mol(H=1, I=53)))
+        assert "ecp" not in content.splitlines()
+
     def test_light_elements_have_no_core_potential(self):
         content = self._fn()(_make_self(basis="def2-svp", mol=self._mol(C=6, Br=35)))
         assert "ecp" not in content.splitlines()
