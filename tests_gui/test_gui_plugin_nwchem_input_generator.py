@@ -83,7 +83,7 @@ class TestNwchemSetupDialog:
         assert dlg.mult_spin.minimum() == 1
 
     def test_preset_combo_initially_empty(self, dlg):
-        assert dlg.preset_combo.count() == 0
+        assert [dlg.preset_combo.itemText(i) for i in range(dlg.preset_combo.count())] == ["(none)"]
 
     def test_preview_area_is_editable(self, dlg):
         assert not dlg.preview_text.isReadOnly()
@@ -407,7 +407,10 @@ class TestNwchemPresetsReal:
         )
         d = _nwchem.NwchemSetupDialog(parent=None, mol=None)
         try:
-            assert d.preset_combo.currentText() == "Fast"
+            # Presets are offered, not applied, when the dialog opens.
+            assert d.preset_combo.currentText() == "(none)"
+            assert d.module_combo.currentText() == "dft"
+            d.preset_combo.setCurrentText("Fast")
             assert d.module_combo.currentText() == "scf"
             assert d.functional_combo.currentText() == "pbe0"
             assert d.task_combo.currentText() == "energy"
@@ -421,21 +424,25 @@ class TestNwchemPresetsReal:
     def test_delete_preset_confirmed_removes_entry(self, dlg, settings_file, monkeypatch):
         import json
 
-        dlg.presets_data = {"Doomed": {"module": "dft"}}
+        dlg.presets_data = {"Doomed": {"module": "dft"}, "Other": {"module": "mp2"}}
         dlg.update_preset_combo()
+        dlg.preset_combo.setCurrentText("Doomed")
         assert dlg.preset_combo.currentText() == "Doomed"
         monkeypatch.setattr(
             _nwchem.QMessageBox, "question",
             staticmethod(lambda *a, **k: _nwchem.QMessageBox.StandardButton.Yes),
         )
         dlg.delete_preset()
-        assert dlg.presets_data == {}
-        assert dlg.preset_combo.count() == 0
-        assert json.loads(settings_file.read_text(encoding="utf-8")) == {}
+        assert dlg.presets_data == {"Other": {"module": "mp2"}}
+        # The next preset is not applied in its place.
+        assert dlg.preset_combo.currentText() == "(none)"
+        assert dlg.module_combo.currentText() == "dft"
+        assert json.loads(settings_file.read_text(encoding="utf-8")) == dlg.presets_data
 
     def test_delete_preset_declined_keeps_entry(self, dlg, monkeypatch):
         dlg.presets_data = {"Kept": {"module": "dft"}}
         dlg.update_preset_combo()
+        dlg.preset_combo.setCurrentText("Kept")
         monkeypatch.setattr(
             _nwchem.QMessageBox, "question",
             staticmethod(lambda *a, **k: _nwchem.QMessageBox.StandardButton.No),
