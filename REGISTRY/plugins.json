@@ -3351,7 +3351,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "LAMMPS Input Generator",
-    "version": "0.2.3",
+    "version": "0.2.4",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_lammps_input_generator",
@@ -3361,9 +3361,9 @@
       "MD"
     ],
     "dependencies": [],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_lammps_input_generator/releases/download/v0.2.3/lammps_input_generator_0.2.3.zip",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_lammps_input_generator/releases/download/v0.2.4/lammps_input_generator_0.2.4.zip",
     "lastUpdated": "2026-12-23",
-    "sha256": "39aaf805f10fd307771b70d99ff4d0e6b0409eebd83d6d526bd9a4db667cd195",
+    "sha256": "0945be7316212e493e7310f856f1d4710bf5800da90c2e29b5b27f2aea2659d8",
     "firstAppeared": "2026-11-26",
     "supported_python_version": ">=3.10",
     "supported_os": [
