@@ -11,7 +11,10 @@ from __future__ import annotations
 import json
 import urllib.error
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
+
+import pytest
 
 from conftest import extract_function, load_plugin, mock_optional_imports
 
@@ -217,9 +220,12 @@ class TestResolveAndLoad:
 
 
 class TestIdentifyCurrentMolecule:
-    def _ctx(self, mol=MagicMock()):
+    def _ctx(self, mol=MagicMock(), drawing=None):
         ctx = MagicMock()
         mw = MagicMock()
+        mw.state_manager.data = SimpleNamespace(
+            atoms={0: {}} if drawing else {}, to_rdkit_mol=lambda: drawing
+        )
         ctx.get_main_window.return_value = mw
         ctx.current_molecule = mol
         return ctx, mw
@@ -262,6 +268,28 @@ class TestIdentifyCurrentMolecule:
                     PUBCHEM_ID_MOD.identify_current_molecule(ctx)
         dlg_cls.assert_called_once()
         dlg_cls.return_value.exec.assert_called_once()
+
+    @pytest.mark.parametrize("mol, drawing, used, source", [
+        ("OLD_3D", "DRAWING", "DRAWING", "2D drawing"),
+        (None, "DRAWING", "DRAWING", "2D drawing"),
+        ("XYZ_3D", None, "XYZ_3D", "3D structure"),
+    ])
+    def test_the_drawing_is_identified_first(self, mol, drawing, used, source):
+        ctx, mw = self._ctx(mol=mol, drawing=drawing)
+        with patch.object(PUBCHEM_ID_MOD.Chem, "MolToInchiKey", return_value="K") as key, \
+             patch.object(PUBCHEM_ID_MOD.PubChemResolver, "get_compound_details",
+                          return_value=({"InChIKey": "K"}, None)), \
+             patch.object(PUBCHEM_ID_MOD, "MoleculeDetailsDialog") as dlg_cls:
+            PUBCHEM_ID_MOD.identify_current_molecule(ctx)
+        key.assert_called_once_with(used)
+        assert dlg_cls.call_args[0][0]["Source"] == source
+
+    def test_requests_have_a_timeout(self):
+        with patch("urllib.request.urlopen", side_effect=TimeoutError("timed out")) as opened:
+            PUBCHEM_ID_MOD.PubChemResolver.get_compound_details("K")
+            PUBCHEM_ID_MOD.PubChemResolver.resolve_name_to_smiles("aspirin")
+        assert opened.call_count == 3
+        assert all(call.kwargs["timeout"] for call in opened.call_args_list)
 
     def test_failure_shows_information_dialog(self):
         ctx, mw = self._ctx()
