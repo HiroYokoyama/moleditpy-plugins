@@ -1873,7 +1873,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "CIF Viewer",
-    "version": "2.1.4",
+    "version": "2.1.5",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_cif_viewer",
@@ -1888,9 +1888,9 @@
       "pyvista",
       "rdkit"
     ],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_cif_viewer/releases/download/v2.1.4/cif_viewer_2.1.4.zip",
-    "lastUpdated": "2026-12-19",
-    "sha256": "8d6acead70c6b5adab92fcab79017b5d9e484a3d6ec9d28bfd8750ffcecbfc4f",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_cif_viewer/releases/download/v2.1.5/cif_viewer_2.1.5.zip",
+    "lastUpdated": "2026-12-23",
+    "sha256": "1fa8ff4ba61904fd6bcf44f9bef76e2994ecca013fd545efdf86f339a7b9dc14",
     "firstAppeared": "2026-05-21",
     "supported_python_version": ">=3.9",
     "supported_os": [
