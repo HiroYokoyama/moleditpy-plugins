@@ -3633,7 +3633,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "Dalton Input Generator",
-    "version": "0.1.1",
+    "version": "0.1.2",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_dalton_input_generator",
@@ -3647,9 +3647,9 @@
       "pyvista",
       "rdkit"
     ],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_dalton_input_generator/releases/download/v0.1.1/dalton_input_generator_0.1.1.zip",
-    "lastUpdated": "2026-12-16",
-    "sha256": "063e260be47e5f96337d4c71faeb2f2efd9921fdcc1f7750c01c51b4956d1676",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_dalton_input_generator/releases/download/v0.1.2/dalton_input_generator_0.1.2.zip",
+    "lastUpdated": "2026-12-23",
+    "sha256": "e446565b1e8a80d829f45add6e7e822862858691d2e2105d8e614d3907727935",
     "firstAppeared": "2026-11-28",
     "supported_python_version": ">=3.9",
     "supported_os": [
