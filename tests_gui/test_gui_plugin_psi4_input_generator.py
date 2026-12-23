@@ -84,6 +84,17 @@ class TestPsi4AutoReference:
         dlg.mult_spin.setValue(1)
         assert dlg.ref_combo.currentText() == "rks"
 
+    def test_chosen_reference_is_kept_while_it_is_valid(self, dlg):
+        dlg.method_combo.setCurrentText("mp2")
+        dlg.mult_spin.setValue(3)
+        dlg.ref_combo.setCurrentText("rohf")
+        dlg.charge_spin.setValue(1)
+        dlg.mult_spin.setValue(2)
+        dlg.method_combo.setCurrentText("scf")
+        assert dlg.ref_combo.currentText() == "rohf"
+        dlg.method_combo.setCurrentText("b3lyp")
+        assert dlg.ref_combo.currentText() == "uks"
+
     def test_ccsd_t_singlet_gets_rhf(self, dlg):
         dlg.method_combo.setCurrentText("ccsd(t)")
         assert dlg.ref_combo.currentText() == "rhf"
@@ -248,7 +259,10 @@ class TestPsi4Presets:
         )
         d = _psi4.Psi4SetupDialog(parent=None, mol=None)
         try:
-            assert d.preset_combo.currentText() == "Quick"
+            # Presets are offered, not applied, when the dialog opens.
+            assert d.preset_combo.currentText() == "(none)"
+            assert d.method_combo.currentText() == "b3lyp"
+            d.preset_combo.setCurrentText("Quick")
             assert d.method_combo.currentText() == "scf"
             assert d.basis_combo.currentText() == "cc-pvdz"
             assert d.mem_spin.value() == 1
@@ -262,12 +276,28 @@ class TestPsi4Presets:
         self, dlg, settings_file, monkeypatch
     ):
         dlg.presets_data = {"Doomed": {"method": "scf"}}
+        dlg.presets_data["Other"] = {"method": "mp2"}
         dlg.update_preset_combo()
+        dlg.preset_combo.setCurrentText("Doomed")
         monkeypatch.setattr(
             _psi4.QMessageBox,
             "question",
             staticmethod(lambda *a, **k: _psi4.QMessageBox.StandardButton.Yes),
         )
         dlg.delete_preset()
-        assert dlg.presets_data == {}
-        assert dlg.preset_combo.count() == 0
+        assert dlg.presets_data == {"Other": {"method": "mp2"}}
+        # The next preset is not applied in its place.
+        assert dlg.preset_combo.currentText() == "(none)"
+        assert dlg.method_combo.currentText() == "scf"
+
+    def test_rohf_preset_is_used_for_an_open_shell_molecule(self, dlg):
+        dlg.mult_spin.setValue(3)
+        dlg.presets_data = {
+            "R": {"method": "scf", "reference": "rohf"},
+            "S": {"method": "scf", "reference": "rhf"},
+        }
+        dlg.update_preset_combo()
+        dlg.preset_combo.setCurrentText("R")
+        assert "reference rohf" in dlg.preview_text.toPlainText()
+        dlg.preset_combo.setCurrentText("S")
+        assert "reference uhf" in dlg.preview_text.toPlainText()
