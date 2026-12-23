@@ -107,6 +107,10 @@ class TestPubChemFetcher:
         result = self.Fetcher.extract_cas(syns)
         assert len(result) <= 5
 
+    def test_extract_cas_keeps_the_order_of_pubchem(self):
+        syns = ["50-78-2", "aspirin", "11126-35-5", "50-78-2", "50-00-0"]
+        assert self.Fetcher.extract_cas(syns) == ["50-78-2", "11126-35-5", "50-00-0"]
+
     def test_extract_cas_empty_list(self):
         assert self.Fetcher.extract_cas([]) == []
 
@@ -317,7 +321,7 @@ class TestFetchExperimentalProperties:
 
 
 def test_cas_checks_shape_and_checksum():
-    assert COMPOUND_MOD.PubChemFetcher.extract_cas(["50-00-0", "50-00-1", "1-2-3", "107-07-3", None]) == ["107-07-3", "50-00-0"]
+    assert COMPOUND_MOD.PubChemFetcher.extract_cas(["50-00-0", "50-00-1", "1-2-3", "107-07-3", None]) == ["50-00-0", "107-07-3"]
 
 
 def test_request_has_timeout_and_bounded_read(monkeypatch):
