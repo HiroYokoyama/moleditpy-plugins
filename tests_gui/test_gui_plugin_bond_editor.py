@@ -1260,6 +1260,52 @@ class TestAdjustHydrogensGUI:
         assert "Hydrogens adjusted" in w.context.show_status_message.call_args[0][0]
         w.destroy()
 
+    @pytest.mark.parametrize(
+        "smiles",
+        ["c1cc[nH]c1", "c1ccc2[nH]ccc2c1", "c1c[nH]cn1", "c1ccc2c(c1)[nH]c1ccccc12"],
+    )
+    @pytest.mark.parametrize("auto_kekulize", [True, False])
+    def test_adjust_hydrogens_leaves_a_complete_aromatic_nh_alone(
+        self, qapp, smiles, auto_kekulize
+    ):
+        """The N-H counted as valence 4 and lost its H, and every ring was saturated."""
+        from rdkit.Chem import AllChem
+
+        mol = _Chem.AddHs(_Chem.MolFromSmiles(smiles))
+        AllChem.EmbedMolecule(mol, randomSeed=7)
+        ctx = _real_ctx(mol=mol)
+        w = _bondrn.BondEditorWindow(context=ctx)
+        w.auto_kekulize_cb.setChecked(auto_kekulize)
+        w.adjust_hydrogens()
+        assert w.context.current_mol is mol
+        msg = w.context.show_status_message.call_args[0][0]
+        assert "already explicit" in msg
+        w.destroy()
+
+    def test_adjust_hydrogens_refills_a_ring_next_to_an_aromatic_nh(self, qapp):
+        """A missing C-H is added, and the N-H and the rings stay as they were."""
+        from rdkit.Chem import AllChem
+
+        mol = _Chem.AddHs(_Chem.MolFromSmiles("c1ccc2[nH]ccc2c1"))
+        AllChem.EmbedMolecule(mol, randomSeed=7)
+        rw = _Chem.RWMol(mol)
+        h = next(
+            n.GetIdx()
+            for n in rw.GetAtomWithIdx(0).GetNeighbors()
+            if n.GetAtomicNum() == 1
+        )
+        rw.RemoveAtom(h)
+        _Chem.SanitizeMol(rw)
+        ctx = _real_ctx(mol=rw.GetMol())
+        w = _bondrn.BondEditorWindow(context=ctx)
+        w.adjust_hydrogens()
+        new_mol = w.context.current_mol
+        assert _Chem.MolToSmiles(_Chem.RemoveHs(new_mol)) == _Chem.CanonSmiles(
+            "c1ccc2[nH]ccc2c1"
+        )
+        assert new_mol.GetNumAtoms() == mol.GetNumAtoms()
+        w.destroy()
+
     def test_adjust_hydrogens_no_molecule_shows_message(self, qapp):
         ctx = _real_ctx(mol=None)
         ctx.current_mol = None
