@@ -2027,7 +2027,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "Blender Export Pro",
-    "version": "2.0.1",
+    "version": "2.0.2",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "description": "Stylized/deformed Blender export: cartoon, low-poly, glass, clay and custom styles with a live 3D preview and one-click bpy script generation.",
@@ -2035,10 +2035,10 @@
       "Visualization"
     ],
     "dependencies": [],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_blender-export-pro/releases/download/v2.0.1/blender_export_pro_2.0.1.zip",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_blender-export-pro/releases/download/v2.0.2/blender_export_pro_2.0.2.zip",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_blender-export-pro",
-    "lastUpdated": "2026-10-30",
-    "sha256": "1f32f144e082d233b5ed70a8804507161605304e11c9b2720d3f9fcad7afc54a",
+    "lastUpdated": "2026-12-23",
+    "sha256": "8907caea6aa75cce7b3c0d11c39064dcd71ce62846ac65c09783fcd578e22602",
     "firstAppeared": "2026-07-02",
     "supported_python_version": ">=3.9",
     "supported_os": [
