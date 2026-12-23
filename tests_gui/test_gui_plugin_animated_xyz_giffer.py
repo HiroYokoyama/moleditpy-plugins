@@ -983,6 +983,14 @@ class TestLabelsAndChargeRealRDKit:
         assert "CL" not in w.lbl_notice.text()
         assert ("dummy atoms." in w.lbl_notice.text()) is dynamic
 
+    def test_pdb_atom_names_read_as_elements_are_listed(self, load):
+        w = load("4\nresidue\nN 0 0 0\nCA 5 0 0\nCB 10 0 0\nCD 15 0 0\n")
+        assert "CB" in w.lbl_notice.text()
+        assert "CA = Ca, CD = Cd" in w.lbl_notice.text()
+        # calcium and cadmium in a file with element symbols only
+        w = load("2\nions\nCA 0 0 0\nCD 5 0 0\n")
+        assert "PDB" not in w.lbl_notice.text()
+
     def test_ion_without_charge_is_never_half_assigned(self, load):
         from rdkit import Chem
 
@@ -1021,6 +1029,22 @@ class TestLabelsAndChargeRealRDKit:
         shown = first.context.current_molecule
         water = "3\nwater\nO 0 0 0\nH 0.96 0 0\nH -0.24 0.93 0\n"
         assert load(water, current=shown).spin_charge.value() == 0
+
+    def test_rdkit_without_iteration_limit_still_gives_bond_orders(self, load):
+        from rdkit.Chem import rdDetermineBonds
+
+        def _older(mol, charge=0):  # signature before RDKit 2025.09
+            rdDetermineBonds.DetermineBondOrders(mol, charge=charge)
+
+        older = SimpleNamespace(
+            DetermineConnectivity=rdDetermineBonds.DetermineConnectivity,
+            DetermineBondOrders=_older,
+        )
+        with patch.object(_giffer, "rdDetermineBonds", older):
+            w = load(_PYRIDINIUM_XYZ)
+            w.spin_charge.setValue(1)
+        assert self._state(w.context.current_molecule) == (6, 1)
+        assert w.lbl_notice.text() == ""
 
     def test_failed_search_is_limited_and_not_repeated(self, load):
         from rdkit.Chem import rdDetermineBonds

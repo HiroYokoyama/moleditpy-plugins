@@ -58,6 +58,9 @@ ELEMENT_SYMBOLS = (
 # a structure of 100 to 150 atoms.
 MAX_BOND_ORDER_ITERATIONS = 100000
 
+# Protein atom names that are also element symbols in upper case
+PDB_NAME_SYMBOLS = {"CA", "CD", "CE", "HE", "HG", "NE"}
+
 
 def element_symbol(label):
     """Element symbol for an XYZ atom label, or "*" when it names no element.
@@ -435,9 +438,13 @@ class AnimatedXYZPlayer(QDialog):
                 return None
             self._failed_bond_orders = key
             ordered = Chem.Mol(mol)
-            rdDetermineBonds.DetermineBondOrders(
-                ordered, charge=charge, maxIterations=MAX_BOND_ORDER_ITERATIONS
-            )
+            try:
+                rdDetermineBonds.DetermineBondOrders(
+                    ordered, charge=charge, maxIterations=MAX_BOND_ORDER_ITERATIONS
+                )
+            except TypeError:
+                # RDKit before 2025.09 has no maxIterations
+                rdDetermineBonds.DetermineBondOrders(ordered, charge=charge)
             self._failed_bond_orders = None
             return ordered
         except Exception as e:  # noqa: BLE001 - connectivity alone is drawn then
@@ -456,13 +463,21 @@ class AnimatedXYZPlayer(QDialog):
                 + ", ".join(unknown[:8])
                 + more
             )
+            # A file with PDB atom names: "CA" is read as calcium, as in the host
+            names = sorted(PDB_NAME_SYMBOLS.intersection(frame["symbols"]))
+            if names:
+                notes.append(
+                    "PDB atom names? Read as elements: "
+                    + ", ".join(f"{name} = {name.capitalize()}" for name in names)
+                )
         if bond_orders_failed and dummies:
             notes.append("All bonds are single: no bond orders with dummy atoms.")
         elif bond_orders_failed:
             notes.append(
                 "All bonds are single: no bond orders found for charge "
-                f"{self.spin_charge.value()}.\n"
-                "Check the charge. Radicals and many metals are not supported."
+                f"{self.spin_charge.value()}\n"
+                "within the search limit. Check the charge. "
+                "Radicals and many metals are not supported."
             )
         self.lbl_notice.setText("\n".join(notes))
 
