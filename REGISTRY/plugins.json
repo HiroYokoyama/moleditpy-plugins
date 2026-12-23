@@ -2054,7 +2054,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "PMEFF Plugin",
-    "version": "2.0.1",
+    "version": "2.0.2",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "description": "PMEFF (Python Molecular Editor Force Field) — a self-contained universal force field covering the entire periodic table (Z=1..118). Adds a geometry optimizer, a single-point energy tool with per-term decomposition, and a vibrational minimum check. For initial DFT structure preparation; geometries, energies and modes are approximate, not quantitatively accurate.",
@@ -2065,10 +2065,10 @@
       "numpy",
       "rdkit"
     ],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_pmeff-plugin/releases/download/v2.0.1/pmeff_plugin_2.0.1.zip",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_pmeff-plugin/releases/download/v2.0.2/pmeff_plugin_2.0.2.zip",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_pmeff-plugin",
-    "lastUpdated": "2026-12-04",
-    "sha256": "612362dea43ae5216ab635c0f5c0337a8af54ea7c312d79baef8b51575eb3e96",
+    "lastUpdated": "2026-12-23",
+    "sha256": "905236ee9a1988ae74d3cb7ef046fec934976f56f04a58b2f3acd4c5a80548f6",
     "firstAppeared": "2026-07-03",
     "supported_python_version": ">=3.9",
     "supported_os": [
