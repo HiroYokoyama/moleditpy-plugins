@@ -24,7 +24,7 @@ from PySide6.QtCore import Qt
 from rdkit import Chem
 
 PLUGIN_NAME = "NWChem Input Generator"
-PLUGIN_VERSION = "2026.11.14"
+PLUGIN_VERSION = "2026.12.24"
 PLUGIN_SUPPORTED_MOLEDITPY_VERSION = ">=5.0.0, <6.0.0"
 PLUGIN_AUTHOR = "HiroYokoyama"
 PLUGIN_DESCRIPTION = "Generates input files for NWChem quantum chemistry calculations."
@@ -346,8 +346,9 @@ class NwchemSetupDialog(QDialog):
 
         # The def2 sets describe only the valence electrons beyond Kr. The
         # potential goes by element: "*" fails for elements without one.
+        # 6-311G** for iodine is all-electron and takes none.
         ecp_elements = sorted(s for s, z in elements.items() if z > 36)
-        if ecp_elements:
+        if ecp_elements and basis_name.lower().startswith("def2-"):
             lines.append("ecp")
             lines.extend(f"  {symbol} library def2-ecp" for symbol in ecp_elements)
             lines.append("end")
