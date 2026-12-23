@@ -8,7 +8,9 @@ test_gui_encrypted_project_host_saving.py.
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 from unittest.mock import MagicMock
 
@@ -163,7 +165,7 @@ class TestPmeencExportImportFlow:
         plugin, ctx, mw = self._plugin(qapp)
         target = tmp_path / "proj.pmeenc"
         mw.init_manager.current_file_path = None
-        answers = iter([("", True), ("pw", True)])
+        answers = iter([("", True), ("pw", True), ("pw", True)])
         with mock.patch.object(
             _enc.QInputDialog, "getText", side_effect=lambda *a, **k: next(answers)
         ), mock.patch.object(
@@ -229,7 +231,10 @@ class TestPmeencExportImportFlow:
         assert "Decryption Failed" in warn.call_args.args[1]
         mw.state_manager.load_from_json_data.assert_called_once_with({"b": 2})
 
-    def test_on_import_unexpected_error_shows_critical_and_reraises(self, qapp, tmp_path):
+    def test_on_import_unexpected_error_shows_critical_and_reraises(
+        self, qapp, tmp_path, monkeypatch
+    ):
+        monkeypatch.setattr(_enc, "_host_accepts_false", lambda: False)
         plugin, ctx, mw = self._plugin(qapp)
         target = tmp_path / "in.pmeenc"
         target.write_bytes(b"S" * 16 + b"CIPHER")
@@ -270,6 +275,7 @@ class TestEncryptedSafety:
         monkeypatch.setattr(_enc.QInputDialog, 'getText', lambda *a: ('pw', True))
         monkeypatch.setattr(_enc.QMessageBox, 'critical', MagicMock())
         plugin.derive_key = MagicMock()
+        monkeypatch.setattr(_enc, '_host_accepts_false', lambda: False)
         with pytest.raises(ValueError, match='truncated'):
             plugin.on_import(str(target))
         plugin.derive_key.assert_not_called()
@@ -299,3 +305,62 @@ class TestEncryptedSafety:
         plugin.on_document_reset()
         plugin.on_import(str(target))
         plugin.mw.state_manager.load_from_json_data.assert_called_once_with(payload)
+
+    @pytest.mark.parametrize(
+        'version, accepts',
+        [('5.4.0', True), ('5.2.0', True), ('5.1.3', False), ('5.0.0', False), ('Unknown', False)],
+    )
+    def test_host_version_decides_how_a_failure_is_returned(self, monkeypatch, version, accepts):
+        constants = SimpleNamespace(VERSION=version)
+        for name in ('moleditpy', 'moleditpy.utils'):
+            monkeypatch.setitem(sys.modules, name, MagicMock())
+        monkeypatch.setitem(sys.modules, 'moleditpy.utils.constants', constants)
+        assert _enc._host_accepts_false() is accepts
+
+    def test_cancel_and_damage_return_false_without_an_error_record(
+        self, qapp, tmp_path, monkeypatch, caplog
+    ):
+        # The host opens a second window for every ERROR record.
+        monkeypatch.setattr(_enc, '_host_accepts_false', lambda: True)
+        critical = MagicMock()
+        monkeypatch.setattr(_enc.QMessageBox, 'critical', critical)
+        target = tmp_path / 'broken.pmeenc'
+        target.write_bytes(b'short')
+        plugin, _ = _enc_plugin()
+        monkeypatch.setattr(_enc.QInputDialog, 'getText', lambda *a: ('', False))
+        assert plugin.on_import(str(target)) is False
+        critical.assert_not_called()
+        monkeypatch.setattr(_enc.QInputDialog, 'getText', lambda *a: ('pw', True))
+        assert plugin.on_import(str(target)) is False
+        critical.assert_called_once()
+        assert [r for r in caplog.records if r.levelname == 'ERROR'] == []
+
+    def test_file_written_by_the_first_format_still_opens(self, qapp, tmp_path, monkeypatch):
+        """Salt, then a Fernet token; 100,000 rounds. New files are the same."""
+        import base64
+        import hashlib
+
+        from cryptography.fernet import Fernet, InvalidToken
+        from cryptography.hazmat.primitives import hashes
+        from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
+        for name, value in dict(Fernet=Fernet, InvalidToken=InvalidToken, hashes=hashes, PBKDF2HMAC=PBKDF2HMAC).items():
+            monkeypatch.setattr(_enc, name, value)
+
+        def cipher(salt):
+            raw = hashlib.pbkdf2_hmac('sha256', b'made-up', salt, 100000, 32)
+            return Fernet(base64.urlsafe_b64encode(raw))
+
+        payload = {'format': 'PME Project', '2d_structure': {'atoms': [], 'bonds': []}}
+        target = tmp_path / 'older.pmeenc'
+        target.write_bytes(b'S' * 16 + cipher(b'S' * 16).encrypt(json.dumps(payload).encode()))
+        plugin, _ = _enc_plugin()
+        plugin._apply_patches = MagicMock()
+        monkeypatch.setattr(_enc.QInputDialog, 'getText', lambda *a: ('made-up', True))
+        plugin.on_import(str(target))
+        plugin.mw.state_manager.load_from_json_data.assert_called_once_with(payload)
+
+        plugin.mw.state_manager.create_json_data.return_value = payload
+        new = tmp_path / 'new.pmeenc'
+        plugin.export_encrypted(str(new))
+        blob = new.read_bytes()
+        assert json.loads(cipher(blob[:16]).decrypt(blob[16:])) == payload

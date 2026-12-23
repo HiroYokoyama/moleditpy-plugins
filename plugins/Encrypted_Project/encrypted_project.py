@@ -4,6 +4,7 @@
 import os
 import json
 import base64
+import stat
 import tempfile
 import inspect
 
@@ -41,6 +42,33 @@ def _call_original(method, args, kwargs):
             return method()
         raise
     return method(*args, **kwargs)
+
+
+def _host_accepts_false():
+    """Whether the host takes False from a file opener as "not opened" (5.2+)."""
+    try:
+        from moleditpy.utils.constants import VERSION
+
+        major, minor = str(VERSION).split(".")[:2]
+        return (int(major), int(minor)) >= (5, 2)
+    except (ImportError, ValueError):
+        return False
+
+
+def _check_project(data):
+    """Refuse a damaged project before the open document is cleared."""
+    if not isinstance(data, dict):
+        raise ValueError("Project data must be a JSON object.")
+    if data.get("format", "PME Project") != "PME Project":
+        raise ValueError("The file does not hold a MoleditPy project.")
+    try:
+        from moleditpy.core.project_validation import validate_project_data
+    except ImportError:
+        return  # MoleditPy 5.0.0 to 5.0.2 have no such check
+    try:
+        validate_project_data(data)
+    except Exception as e:
+        raise ValueError(f"The project data is damaged: {e}") from e
 
 
 class _ImportCancelled(ValueError):
@@ -346,6 +374,8 @@ class PmeencPlugin:
             default_path = os.path.join(
                 os.path.dirname(self.mw.init_manager.current_file_path), default_name
             )
+        # With the extension, so that the dialog asks about an existing file.
+        default_path += ".pmeenc"
 
         file_path, _ = QFileDialog.getSaveFileName(
             self.mw,
@@ -359,46 +389,72 @@ class PmeencPlugin:
 
         if not file_path.lower().endswith(".pmeenc"):
             file_path += ".pmeenc"
+            if os.path.exists(file_path):
+                reply = QMessageBox.question(
+                    self.mw,
+                    "Replace File",
+                    f"{file_path}\nalready exists. Replace it?",
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                    QMessageBox.StandardButton.No,
+                )
+                if reply != QMessageBox.StandardButton.Yes:
+                    self.context.show_status_message("Export cancelled.")
+                    return
 
-        self.export_encrypted(file_path)
+        self.export_encrypted(file_path, ask_password=True)
 
-    def export_encrypted(self, file_path: str):
+    def _ask_new_password(self, prompt_text):
+        """Ask twice for the password of a file to write; None if cancelled."""
+        while True:
+            password, ok = QInputDialog.getText(
+                self.mw,
+                "Encryption Password",
+                f"{prompt_text}\n(A lost password cannot be recovered.)",
+                QLineEdit.EchoMode.Password,
+            )
+            if not ok:
+                return None
+            if not password:
+                QMessageBox.warning(self.mw, "Error", "Password cannot be empty.")
+                continue
+
+            repeated, ok = QInputDialog.getText(
+                self.mw,
+                "Confirm Password",
+                "Confirm password:",
+                QLineEdit.EchoMode.Password,
+            )
+            if not ok:
+                return None
+            if repeated == password:
+                return password
+            QMessageBox.warning(self.mw, "Error", "The passwords do not match.")
+
+    def export_encrypted(self, file_path: str, ask_password: bool = False):
         """The core encryption and saving logic."""
         # Check if we can do a seamless overwrite with cached key/salt
         if (
-            self.current_key
+            not ask_password
+            and self.current_key
             and self.current_salt
             and file_path == self.mw.init_manager.current_file_path
         ):
             key = self.current_key
             salt = self.current_salt
         else:
-            # New file or no cached key: prompt for password
-            prompt_text = (
+            # Export menu or no cached key: prompt for password
+            password = self._ask_new_password(
                 "Enter encryption password:"
                 if not self.current_key
-                else "Enter password for NEW file:"
+                else "Enter password for the exported file:"
             )
-            while True:
-                password, ok = QInputDialog.getText(
-                    self.mw,
-                    "Encryption Password",
-                    prompt_text,
-                    QLineEdit.EchoMode.Password,
-                )
+            if password is None:
+                self.context.show_status_message("Export cancelled.")
+                return
 
-                if not ok:
-                    self.context.show_status_message("Export cancelled.")
-                    return
-
-                if not password:
-                    QMessageBox.warning(self.mw, "Error", "Password cannot be empty.")
-                    continue
-
-                # Derive new key with fresh salt
-                salt = os.urandom(16)
-                key = self.derive_key(password, salt)
-                break
+            # Derive new key with fresh salt
+            salt = os.urandom(16)
+            key = self.derive_key(password, salt)
 
         try:
             # Prepare data
@@ -412,8 +468,14 @@ class PmeencPlugin:
             encrypted_data = f.encrypt(raw_data)
 
             # Store: [Salt(16)] + [EncryptedData]
+            # A symbolic link stays one: the file it points to is replaced.
+            destination = os.path.realpath(file_path)
+            try:
+                existing_mode = stat.S_IMODE(os.stat(destination).st_mode)
+            except FileNotFoundError:
+                existing_mode = None
             fd, staged = tempfile.mkstemp(
-                dir=os.path.dirname(os.path.abspath(file_path)), suffix='.pmeenc.tmp'
+                dir=os.path.dirname(destination), suffix='.pmeenc.tmp'
             )
             try:
                 with os.fdopen(fd, 'wb') as file:
@@ -421,7 +483,10 @@ class PmeencPlugin:
                     file.write(encrypted_data)
                     file.flush()
                     os.fsync(file.fileno())
-                os.replace(staged, file_path)
+                if existing_mode is not None:
+                    # mkstemp is owner-only; keep the access of the old file.
+                    os.chmod(staged, existing_mode)
+                os.replace(staged, destination)
             finally:
                 if os.path.exists(staged):
                     os.remove(staged)
@@ -443,7 +508,20 @@ class PmeencPlugin:
             QMessageBox.critical(self.mw, "Encryption Error", f"Failed to encrypt: {e}")
 
     def on_import(self, file_path: str):
-        """Import logic for .pmeenc files."""
+        """Open a .pmeenc file; False if it was cancelled or failed."""
+        try:
+            self._import_encrypted(file_path)
+        except Exception as e:
+            # Already told to the user. MoleditPy 5.0 and 5.1 ignore the return
+            # value and would give the open document this path.
+            if not _host_accepts_false():
+                raise
+            logging.info("Encrypted project not opened: %s", e)
+            return False
+        return True
+
+    def _import_encrypted(self, file_path: str):
+        """Ask for the password, decrypt and load; raises if nothing was loaded."""
         while True:
             password, ok = QInputDialog.getText(
                 self.mw,
@@ -486,14 +564,11 @@ class PmeencPlugin:
                 if len(decrypted_data) > MAX_PROJECT_BYTES:
                     raise ValueError("Decrypted project exceeds 64 MiB.")
                 json_data = json.loads(decrypted_data.decode("utf-8"))
-                if not isinstance(json_data, dict):
-                    raise ValueError("Project data must be a JSON object.")
+                _check_project(json_data)
 
                 # As the host does for .pmeprj: ask about unsaved changes, then
                 # clear, so no plugin data of the previous project stays behind.
                 if not self.mw.edit_actions_manager.clear_all():
-                    # Raised, not returned: MoleditPy 5.0 and 5.1 ignore the
-                    # return value and would give the open document this path.
                     raise _ImportCancelled("Import cancelled by user.")
 
                 self.mw.ui_manager.restore_ui_for_editing()
@@ -521,11 +596,12 @@ class PmeencPlugin:
             except _ImportCancelled:
                 raise
             except Exception as e:
-                logging.exception("Decryption error: %s", e)
+                # Not an error record: the host shows those in a second window.
+                logging.warning("Decryption error: %s", e, exc_info=True)
                 QMessageBox.critical(
                     self.mw, "Decryption Error", f"Failed to decrypt: {e}"
                 )
-                raise  # Re-raise to signal failure to load_command_line_file
+                raise
 
 
 def initialize(context):
