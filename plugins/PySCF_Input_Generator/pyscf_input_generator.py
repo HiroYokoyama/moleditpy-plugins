@@ -34,6 +34,9 @@ SETTINGS_FILE = os.path.join(os.path.dirname(__file__), "pyscf_input_generator.j
 
 JOB_MANAGER_PLUGIN_NAME = "Job Manager"
 
+# First entry of the preset list: keep the settings as they are.
+NO_PRESET = "(none)"
+
 
 def find_job_manager(main_window):
     """The Job Manager module when it is installed and offers submit_file, else None.
@@ -66,7 +69,10 @@ BASES = [
     "def2-qzvp", "def2-tzvpp", "def2-qzvpp", "ma-def2-svp", "ma-def2-tzvp",
     "ma-def2-qzvp", "lanl2dz",
 ]
-XC_ALIASES = {"m11": "hyb_mgga_x_m11,mgga_c_m11"}
+# PySCF reads a plain "lda" as Slater exchange without correlation.
+XC_ALIASES = {"m11": "hyb_mgga_x_m11,mgga_c_m11", "lda": "lda,vwn"}
+# Defined with 6 Cartesian d functions; PySCF uses 5 spherical ones by default.
+CARTESIAN_BASES = ("6-31g*", "6-31+g*", "6-31++g**")
 DISPERSION = {"None": None, "D3(BJ)": "d3bj", "D3(zero)": "d3zero", "D4": "d4"}
 SOLVENTS = {
     "None (Vacuum)": None, "Water": 78.2, "Ethanol": 24.5, "Methanol": 32.7,
@@ -337,6 +343,8 @@ class PyscfSetupDialog(QDialog):
 
         lines.append(f"    basis='{self.basis_combo.currentText()}',")
         basis = self.basis_combo.currentText()
+        if basis in CARTESIAN_BASES:
+            lines.append("    cart=True,  # 6 d functions, as this basis is defined")
         ecp = {}
         if self.mol:
             for atom in self.mol.GetAtoms():
@@ -397,12 +405,11 @@ class PyscfSetupDialog(QDialog):
             if phf == "MP2":
                 lines.append("pt = mp.MP2(mf)")
                 lines.append("pt.kernel()")
-            elif phf == "CCSD":
+            elif phf in ("CCSD", "CCSD(T)"):
                 lines.append("mycc = cc.CCSD(mf)")
                 lines.append("mycc.kernel()")
-            elif phf == "CCSD(T)":
-                lines.append("mycc = cc.CCSD(mf)")
-                lines.append("mycc.kernel()")
+                lines.extend(["if not mycc.converged:", "    raise RuntimeError('CCSD did not converge')"])
+            if phf == "CCSD(T)":
                 # mycc.ccsd_t() dispatches to the restricted or unrestricted
                 # (T) code by itself; the manual pyscf.cc.ccsd_t.kernel(...)
                 # call is RHF-only and crashes for UHF/ROHF references.
@@ -520,6 +527,7 @@ class PyscfSetupDialog(QDialog):
         current = self.preset_combo.currentText()
         self.preset_combo.blockSignals(True)
         self.preset_combo.clear()
+        self.preset_combo.addItem(NO_PRESET)
         self.preset_combo.addItems(sorted(self.presets_data.keys()))
         if current in self.presets_data:
             self.preset_combo.setCurrentText(current)
@@ -594,7 +602,7 @@ class PyscfSetupDialog(QDialog):
 
     def delete_preset(self):
         name = self.preset_combo.currentText()
-        if not name:
+        if name not in self.presets_data:
             return
         confirm = QMessageBox.question(self, "Confirm", f"Delete preset '{name}'?")
         if confirm == QMessageBox.StandardButton.Yes:

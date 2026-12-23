@@ -103,7 +103,7 @@ class TestPyscfSetupDialog:
         assert not dlg.post_hf_ref_combo.isEnabled()
 
     def test_preset_combo_initially_empty(self, dlg):
-        assert dlg.preset_combo.count() == 0
+        assert [dlg.preset_combo.itemText(i) for i in range(dlg.preset_combo.count())] == ["(none)"]
 
     def test_preview_area_is_editable(self, dlg):
         assert not dlg.preview_text.isReadOnly()
@@ -473,7 +473,10 @@ class TestPyscfPresetsReal:
         monkeypatch.setattr(_pyscf, "SETTINGS_FILE", str(path))
         d = _pyscf.PyscfSetupDialog(parent=None, mol=None)
         try:
-            assert d.preset_combo.currentText() == "Saved"
+            # Presets are offered, not applied, when the dialog opens.
+            assert d.preset_combo.currentText() == "(none)"
+            assert d.basis_combo.currentText() == "def2-svp"
+            d.preset_combo.setCurrentText("Saved")
             assert d.category_combo.currentText() == "Post-HF (MP2, CCSD)"
             assert d.post_hf_combo.currentText() == "CCSD"
             assert d.post_hf_ref_combo.currentText() == "UHF"
@@ -497,6 +500,7 @@ class TestPyscfPresetsReal:
         # the "if current in presets_data: setCurrentText(current)" branch.
         dlg.presets_data = {"Foo": {"category": "Hartree-Fock"}}
         dlg.update_preset_combo()
+        dlg.preset_combo.setCurrentText("Foo")
         assert dlg.preset_combo.currentText() == "Foo"
         dlg.update_preset_combo()
         assert dlg.preset_combo.currentText() == "Foo"
@@ -504,19 +508,27 @@ class TestPyscfPresetsReal:
     def test_delete_preset_confirmed_removes_entry(self, dlg, monkeypatch, tmp_path):
         import json
 
-        dlg.presets_data = {"Doomed": {"category": "Hartree-Fock"}}
+        dlg.presets_data = {
+            "Doomed": {"category": "Hartree-Fock"}, "Other": {"basis": "sto-3g"},
+        }
         dlg.update_preset_combo()
+        dlg.preset_combo.setCurrentText("Doomed")
         monkeypatch.setattr(
             _pyscf.QMessageBox, "question",
             staticmethod(lambda *a, **k: _pyscf.QMessageBox.StandardButton.Yes),
         )
         dlg.delete_preset()
-        assert dlg.presets_data == {}
-        assert json.loads((tmp_path / "presets.json").read_text(encoding="utf-8")) == {}
+        assert list(dlg.presets_data) == ["Other"]
+        on_disk = json.loads((tmp_path / "presets.json").read_text(encoding="utf-8"))
+        assert on_disk == dlg.presets_data
+        # The next preset is not applied in its place.
+        assert dlg.preset_combo.currentText() == "(none)"
+        assert dlg.basis_combo.currentText() == "def2-svp"
 
     def test_delete_preset_declined_keeps_entry(self, dlg, monkeypatch):
         dlg.presets_data = {"Kept": {"category": "Hartree-Fock"}}
         dlg.update_preset_combo()
+        dlg.preset_combo.setCurrentText("Kept")
         monkeypatch.setattr(
             _pyscf.QMessageBox, "question",
             staticmethod(lambda *a, **k: _pyscf.QMessageBox.StandardButton.No),
@@ -525,7 +537,7 @@ class TestPyscfPresetsReal:
         assert "Kept" in dlg.presets_data
 
     def test_delete_preset_no_selection_is_noop(self, dlg):
-        assert dlg.preset_combo.currentText() == ""
+        assert dlg.preset_combo.currentText() == "(none)"
         dlg.delete_preset()  # must not raise
 
     def test_save_presets_error_shows_warning(self, dlg, monkeypatch, tmp_path):
