@@ -21,7 +21,7 @@ import copy
 import math
 
 PLUGIN_NAME = "Conformational Search"
-PLUGIN_VERSION = "2026.10.19"
+PLUGIN_VERSION = "2026.12.23"
 PLUGIN_SUPPORTED_MOLEDITPY_VERSION = ">=5.0.0, <6.0.0"
 PLUGIN_AUTHOR = "HiroYokoyama"
 PLUGIN_DESCRIPTION = "Performs conformational sampling and energy minimization."
@@ -90,46 +90,73 @@ class ConformerSearchWorker(QThread):
                 return
 
             results = []
+            unconverged = []
             total = len(cids)
             for i, cid in enumerate(cids):
                 if self._stop:
                     break
-                energy = self._optimize(mol_calc, cid)
-                if energy is not None:
-                    results.append((energy, cid))
+                optimized = self._optimize(mol_calc, cid)
+                if optimized is not None:
+                    energy, converged = optimized
+                    if converged:
+                        results.append((energy, cid))
+                    else:
+                        unconverged.append((energy, cid, True))
                 self.progress.emit(
                     i + 1, total, f"Optimizing {i + 1}/{total} ({self.force_field})..."
                 )
 
-            if not results and not self._stop:
+            if not results and not unconverged and not self._stop:
                 self.failed.emit(f"Optimization failed with {self.force_field}.")
                 return
 
+            # An energy that is still falling cannot be ranked against minima,
+            # so conformers that did not converge (marked by a third element)
+            # go to the end of the list.
             results.sort(key=lambda x: x[0])
-            self.completed.emit(mol_calc, results, self._stop)
+            unconverged.sort(key=lambda x: x[0])
+            self.completed.emit(mol_calc, results + unconverged, self._stop)
 
         except Exception as e:
             self.failed.emit(f"Error during search: {str(e)}")
 
     def _optimize(self, mol_calc, cid):
-        """Optimize one conformer in place; return its energy, or None on failure."""
-        if self.force_field == "MMFF94":
-            if AllChem.MMFFOptimizeMolecule(mol_calc, confId=cid) == -1:
+        """Optimize one conformer in place; return (energy, converged).
+
+        None means that the force field failed, or that Stop was pressed
+        before the conformer was finished.
+        """
+        # One call makes at most 200 steps (RDKit's default) and returns 1 when
+        # that was not enough. Drug-size molecules need about 400 to 1200 steps,
+        # long chains a few thousand, so repeat up to 10000 steps. Stop is
+        # checked between the calls.
+        max_calls = 50
+        use_mmff = self.force_field == "MMFF94"
+        optimize = (
+            AllChem.MMFFOptimizeMolecule if use_mmff else AllChem.UFFOptimizeMolecule
+        )
+        for _ in range(max_calls):
+            status = optimize(mol_calc, confId=cid)
+            if status == -1:
                 return None
+            if status == 0:
+                break
+            if self._stop:
+                return None
+
+        if use_mmff:
             prop = AllChem.MMFFGetMoleculeProperties(mol_calc)
             if not prop:
                 return None
             ff = AllChem.MMFFGetMoleculeForceField(mol_calc, prop, confId=cid)
         else:
-            if AllChem.UFFOptimizeMolecule(mol_calc, confId=cid) == -1:
-                return None
             ff = AllChem.UFFGetMoleculeForceField(mol_calc, confId=cid)
         if not ff:
             return None
         # CalcEnergy() reads the snapshot taken at the first call; rebind first.
         ff.Initialize()
         energy = ff.CalcEnergy()
-        return energy if math.isfinite(energy) else None
+        return (energy, status == 0) if math.isfinite(energy) else None
 
 
 class ConformerSearchDialog(QDialog):
@@ -146,6 +173,7 @@ class ConformerSearchDialog(QDialog):
         # 計算用の一時的な分子（オリジナルを汚染しないため）
         self.temp_mol = None
         # 生成された配座データのリスト [(Energy, ConformerID), ...]
+        # Conformers that did not converge are (Energy, ConformerID, True).
         self.conformer_data = []
         # 全ての計算結果（未フィルタ）
         self.results_raw = []
@@ -379,34 +407,39 @@ class ConformerSearchDialog(QDialog):
             # エネルギーの重複を排除
             filtered = []
             ENERGY_THRESHOLD = 0.0001
-            for energy, cid in self.results_raw:
+            for entry in self.results_raw:
                 is_redundant = False
-                for existing_energy, _ in filtered:
-                    if abs(energy - existing_energy) < ENERGY_THRESHOLD:
+                for existing in filtered:
+                    if abs(entry[0] - existing[0]) < ENERGY_THRESHOLD:
                         is_redundant = True
                         break
                 if not is_redundant:
-                    filtered.append((energy, cid))
+                    filtered.append(entry)
             self.conformer_data = filtered
 
         self.update_table()
-        self.lbl_info.setText(
-            f"Showing {len(self.conformer_data)} conformers (Total found: {len(self.results_raw)})."
-        )
+        message = f"Showing {len(self.conformer_data)} conformers (Total found: {len(self.results_raw)})."
+        n_unconverged = sum(len(entry) > 2 for entry in self.conformer_data)
+        if n_unconverged:
+            message += f"\n{n_unconverged} did not converge (listed last, not ranked)."
+        self.lbl_info.setText(message)
 
     def update_table(self):
         self.table.setRowCount(0)
         # base_energy = self.conformer_data[0][0] if self.conformer_data else 0
 
-        for rank, (energy, cid) in enumerate(self.conformer_data):
+        for rank, (energy, cid, *unconverged) in enumerate(self.conformer_data):
             row_idx = self.table.rowCount()
             self.table.insertRow(row_idx)
 
             # Rank
-            self.table.setItem(row_idx, 0, QTableWidgetItem(str(rank + 1)))
+            rank_str = "-" if unconverged else str(rank + 1)
+            self.table.setItem(row_idx, 0, QTableWidgetItem(rank_str))
 
             # Energy
             energy_str = f"{energy:.4f}"
+            if unconverged:
+                energy_str += " (not converged)"
             self.table.setItem(row_idx, 1, QTableWidgetItem(energy_str))
 
             # 隠しデータとしてConformer IDを持たせる

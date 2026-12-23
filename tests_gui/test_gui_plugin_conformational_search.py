@@ -525,6 +525,26 @@ class TestConformerSearchWorkerReal:
         assert sig.failed == []
         assert len(sig.completed[0][1]) > 0
 
+    @pytest.mark.parametrize("ff", ["MMFF94", "UFF"])
+    def test_drug_size_conformers_are_optimized_to_convergence(self, qapp, ff):
+        # Leu-Ser-Phe, 53 atoms: 200 steps are not enough for most conformers,
+        # which then lie up to several kcal/mol above their minimum.
+        w, sig = self._worker(
+            num_confs=6, ff=ff, smiles="CC(C)CC(N)C(=O)NC(CO)C(=O)NC(Cc1ccccc1)C(=O)O"
+        )
+        w.run()
+        mol_calc, results, _ = sig.completed[0]
+        assert results
+        for energy, cid in results:
+            if ff == "MMFF94":
+                props = _AllChem.MMFFGetMoleculeProperties(mol_calc)
+                field = _AllChem.MMFFGetMoleculeForceField(mol_calc, props, confId=cid)
+            else:
+                field = _AllChem.UFFGetMoleculeForceField(mol_calc, confId=cid)
+            field.Initialize()
+            field.Minimize(maxIts=10000)
+            assert energy == pytest.approx(field.CalcEnergy(), abs=0.01)
+
     def test_progress_reports_embedding_then_optimization(self, qapp):
         w, sig = self._worker()
         w.run()

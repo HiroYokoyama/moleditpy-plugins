@@ -447,6 +447,74 @@ class TestConfSearchWorkerStop:
         assert was_stopped is True
 
 
+class TestConfSearchConvergence:
+    """The optimizers return 1 when their 200 steps were not enough."""
+
+    @staticmethod
+    def _allchem(steps_needed):
+        """Fake whose conformer ``cid`` converges on call ``steps_needed[cid]``."""
+        allchem = _FakeAllChem()
+        calls = {cid: 0 for cid in steps_needed}
+
+        def optimize(mol, confId=None):
+            calls[confId] += 1
+            return 0 if calls[confId] >= steps_needed[confId] else 1
+
+        allchem.MMFFOptimizeMolecule = optimize
+        allchem.UFFOptimizeMolecule = optimize
+        return allchem, calls
+
+    def test_optimization_is_repeated_until_it_converges(self):
+        for force_field in ("MMFF94", "UFF"):
+            allchem, calls = self._allchem({0: 1, 1: 4, 2: 7})
+            self_ = _worker_self(allchem, ff=force_field)
+            _worker_run_fn(allchem)(self_)
+            assert calls == {0: 1, 1: 4, 2: 7}
+            _, results, _ = self_.completed.emissions[0]
+            assert all(len(entry) == 2 for entry in results)
+
+    def test_unconverged_conformer_is_marked_and_listed_last(self):
+        never = float("inf")
+        # Conformer 1 has the lowest energy of the three, but is unfinished.
+        allchem, calls = self._allchem({0: 1, 1: never, 2: 1})
+        self_ = _worker_self(allchem)
+        _worker_run_fn(allchem)(self_)
+        assert calls[1] == 50  # 10000 steps, then it gives up
+        _, results, _ = self_.completed.emissions[0]
+        assert results == [(5.0, 0), (8.0, 2), (3.0, 1, True)]
+
+    def test_search_without_any_converged_conformer_still_reports_them(self):
+        never = float("inf")
+        allchem, _ = self._allchem({0: never, 1: never, 2: never})
+        self_ = _worker_self(allchem)
+        _worker_run_fn(allchem)(self_)
+        assert self_.failed.emissions == []
+        _, results, _ = self_.completed.emissions[0]
+        assert results == [(3.0, 1, True), (5.0, 0, True), (8.0, 2, True)]
+
+    def test_stop_drops_the_conformer_that_is_not_finished(self):
+        allchem, calls = self._allchem({0: 1, 1: 4, 2: 1})
+        self_ = _worker_self(allchem, stop_after=2)
+        _worker_run_fn(allchem)(self_)
+        assert calls == {0: 1, 1: 1, 2: 0}
+        _, results, was_stopped = self_.completed.emissions[0]
+        assert results == [(5.0, 0)]
+        assert was_stopped is True
+
+    def test_label_names_the_unconverged_conformers(self):
+        self_ = _conf_self([(1.0, 0), (2.0, 2), (0.5, 1, True)])
+        _conf_filter_fn()(self_)
+        assert self_.conformer_data == [(1.0, 0), (2.0, 2), (0.5, 1, True)]
+        assert "1 did not converge" in self_.lbl_info.setText.call_args[0][0]
+
+    def test_unconverged_row_has_no_rank(self):
+        s, _ = TestConfSearchUpdateTable()._run([(1.0, 0), (0.5, 1, True)])
+        assert s.table.items[(0, 0)].text == "1"
+        assert s.table.items[(1, 0)].text == "-"
+        assert s.table.items[(1, 1)].text == "0.5000 (not converged)"
+        assert s.table.items[(1, 0)].user_data == 1
+
+
 # ---------------------------------------------------------------------------
 # run_search: dialog-side guards and worker hand-off
 # ---------------------------------------------------------------------------
