@@ -78,6 +78,31 @@ class PmeencPlugin:
         # Register drop handler
         self.context.register_drop_handler(self.on_drop)
 
+        self._take_over_from_previous()
+
+    def _take_over_from_previous(self):
+        """Replace the hooks of the instance from before a plugin reload.
+
+        A reload makes a new instance but keeps the document, the hooks and the
+        menu entries. Left in place, the old hooks would encrypt the next file
+        with the old password, and two entries would share Ctrl+S.
+        """
+        if self.mw is None:
+            return
+        previous = getattr(self.mw, "__dict__", {}).get("_pmeenc_plugin")
+        self.mw._pmeenc_plugin = self
+        if previous is None:
+            return
+        self.current_key = previous.current_key
+        self.current_salt = previous.current_salt
+        previous.current_key = None
+        previous.current_salt = None
+        # A hook that has to stay below another plugin's passes everything on.
+        previous._plain_save_confirmed = True
+        previous._unpatch_all()
+        if self.current_key or self._is_encrypted_document():
+            self._apply_patches()
+
     def on_drop(self, file_path: str) -> bool:
         """Handle file drops. Returns True if handled."""
         if file_path.lower().endswith(".pmeenc"):
@@ -155,10 +180,20 @@ class PmeencPlugin:
                 # For encrypted saving, we ignore external args
                 self.export_encrypted(self.mw.init_manager.current_file_path)
                 return None
-            # The class method is looked up now, not kept: Reaction Sketcher
-            # exchanges it when its mode is switched on and off.
-            original = replaced or getattr(type(manager), method_name).__get__(manager)
-            return _call_original(original, args, kwargs)
+
+            def save_plain():
+                # The class method is looked up now, not kept: Reaction Sketcher
+                # exchanges it when its mode is switched on and off.
+                original = replaced or getattr(type(manager), method_name).__get__(
+                    manager
+                )
+                return _call_original(original, args, kwargs)
+
+            if self.current_key and not self._plain_save_confirmed:
+                # Export > PME Raw Format and the result viewers give the open
+                # document another path, but its content is still this project.
+                return self._save_plain_if_confirmed(save_plain)
+            return save_plain()
 
         new_method._is_pmeenc_patch = True
         setattr(manager, method_name, new_method)
@@ -224,14 +259,22 @@ class PmeencPlugin:
 
     def _on_save_as_action(self, _checked=False):
         """File > Save Project As writes a plain file: ask before it does."""
-        if self._is_encrypted_document():
+        self._save_plain_if_confirmed(lambda: self.mw.io_manager.save_project_as())
+
+    def _save_plain_if_confirmed(self, save):
+        """Run a save that writes a plain project once the user has agreed."""
+        encrypted = self._is_encrypted_document()
+        if encrypted or self.current_key:
+            keep = "File > Export > Export Encrypted (.pmeenc)..."
+            if encrypted:
+                keep = "Save, or " + keep
             reply = QMessageBox.warning(
                 self.mw,
                 "Save Without Encryption",
-                "Save Project As writes a plain .pmeprj file that is NOT encrypted. "
-                "Anyone can read it without the password, and later saves go to "
-                "that file.\n\nTo keep the project encrypted, press Cancel and use "
-                "Save, or File > Export > Export Encrypted (.pmeenc)...\n\n"
+                "This project comes from an encrypted file, but this writes a "
+                "plain .pmeprj file that is NOT encrypted. Anyone can read it "
+                "without the password, and later saves go to that file.\n\n"
+                f"To keep the project encrypted, press Cancel and use {keep}\n\n"
                 "Save without encryption?",
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
                 QMessageBox.StandardButton.Cancel,
@@ -242,11 +285,12 @@ class PmeencPlugin:
 
         self._plain_save_confirmed = True
         try:
-            self.mw.io_manager.save_project_as()
+            save()
         finally:
             self._plain_save_confirmed = False
 
-        if not self._is_encrypted_document():
+        path = self.mw.init_manager.current_file_path
+        if path and str(path).lower().endswith(".pmeprj"):
             # The open file is a plain project now.
             self.current_key = None
             self.current_salt = None
@@ -267,6 +311,15 @@ class PmeencPlugin:
 
         self._warned_unprotected = False
         self._unpatch_all()
+
+        # MCP Server's document reset clears, loads the content again and puts
+        # the .pmeenc path back: look once that is done.
+        QTimer.singleShot(0, self._protect_restored_document)
+
+    def _protect_restored_document(self):
+        # The flag also marks an instance that was replaced by a reload.
+        if self._is_encrypted_document() and not self._plain_save_confirmed:
+            self._apply_patches()
 
     def derive_key(self, password: str, salt: bytes) -> bytes:
         kdf = PBKDF2HMAC(

@@ -261,6 +261,8 @@ def host(qapp, app_src_path, monkeypatch):
     plugin.derive_key = lambda password, salt: (
         f"{password}:".encode() + base64.b64encode(salt)
     )
+    monkeypatch.setattr(_enc, "CRYPTOGRAPHY_AVAILABLE", True)
+    plugin.initialize()
     win.plugin_manager = SimpleNamespace(
         invoke_document_reset_handlers=plugin.on_document_reset
     )
@@ -546,3 +548,108 @@ def test_open_with_yes_saves_the_previous_encrypted_file_first(open_project, tmp
     assert _encrypted_atoms(second) == ["C"]
     assert win.state_manager.data.atoms == ["C"]
     assert win.init_manager.current_file_path == str(second)
+
+
+# ---------------------------------------------------------------------------
+# The document stays, but its path or the plugin instance changes
+# ---------------------------------------------------------------------------
+
+
+def _raw_export(win, tmp_path):
+    # The host's save_raw_data makes the .pmeraw the current file.
+    win.init_manager.current_file_path = str(tmp_path / "secret.pmeraw")
+
+
+def _result_viewer(win, tmp_path):
+    # The result analyzers show their file as the current one.
+    win.init_manager.current_file_path = str(tmp_path / "result.out")
+
+
+@pytest.mark.parametrize("change_path", [_raw_export, _result_viewer])
+def test_save_warns_when_the_path_is_no_longer_the_encrypted_file(
+    open_project, tmp_path, change_path
+):
+    win, target = open_project
+    change_path(win, tmp_path)
+    _edit(win, "N")
+
+    _save_menu(win)
+    assert win.asked == ["Save Without Encryption"]
+    win.answers["Unsaved Changes"] = _yes()
+    assert win.ui_manager.handle_close_event(None) is False
+    assert win.edit_actions_manager.clear_all() is False
+    assert [p.name for p in tmp_path.iterdir()] == ["secret.pmeenc"]
+
+    # Agreed, but the file dialog is closed: the next save asks again.
+    win.answers["Save Without Encryption"] = _yes()
+    plain, win.save_name = win.save_name, ""
+    _save_menu(win)
+    assert win.plugin.current_key is not None
+
+    win.save_name = plain
+    win.asked.clear()
+    _save_menu(win)
+    assert win.asked == ["Save Without Encryption", "Save Project As"]
+    assert json.loads(Path(plain).read_text(encoding="utf-8")) == {"atoms": ["C", "N"]}
+    assert set(_file_actions(win)) == {SAVE, SAVE_AS}
+    assert _encrypted_atoms(target) == ["C"]
+
+
+def _reload(win):
+    """A second instance on the same window, as the plugin manager makes it."""
+    old = win.plugin
+    plugin = win.plugin = _enc.PmeencPlugin(old.context)
+    plugin.derive_key = old.derive_key
+    plugin.initialize()
+    win.plugin_manager.invoke_document_reset_handlers = plugin.on_document_reset
+
+
+def _assert_one_entry_per_shortcut(win):
+    # Two active entries with one shortcut would make Qt run neither.
+    menu = win.menuBar().actions()[0].menu()
+    active = [a for a in menu.actions() if a.isVisible() and a.isEnabled()]
+    for keys in ("Ctrl+S", "Ctrl+Shift+S"):
+        assert [a.shortcut().toString() for a in active].count(keys) == 1
+
+
+def test_plugin_reload_keeps_the_open_file_protected(open_project):
+    win, target = open_project
+    _reload(win)
+    _assert_one_entry_per_shortcut(win)
+    _edit(win, "N")
+    _save_menu(win)
+    assert _encrypted_atoms(target) == ["C", "N"]
+    assert win.asked == []  # the password in use was handed over
+
+
+def test_file_opened_after_a_reload_keeps_its_own_password(open_project, tmp_path):
+    win, _ = open_project
+    second = tmp_path / "second.pmeenc"
+    win.password = "other"
+    win.plugin.export_encrypted(str(second))
+    win.password = "pw"
+    win.plugin.on_import(str(tmp_path / "secret.pmeenc"))
+    _reload(win)
+    win.edit_actions_manager.clear_all()
+    assert set(_file_actions(win)) == {SAVE, SAVE_AS}
+    assert "save_project" not in vars(win.io_manager)
+
+    win.password = "other"
+    win.plugin.on_import(str(second))
+    _assert_one_entry_per_shortcut(win)
+    _edit(win, "N")
+    _save_menu(win)
+    assert _encrypted_atoms(second, "other") == ["C", "N"]
+
+
+def test_path_put_back_after_a_reset_is_protected(open_project, qapp):
+    """MCP Server resets the document and then restores content and path."""
+    win, target = open_project
+    win.edit_actions_manager.clear_all(skip_check=True)
+    win.state_manager.load_from_json_data({"atoms": ["C", "N"]})
+    win.init_manager.current_file_path = str(target)
+    qapp.processEvents()
+    win.password = "new"
+    _save_menu(win)
+    assert win.asked == ["Encryption Password"]
+    assert _encrypted_atoms(target, "new") == ["C", "N"]
