@@ -616,7 +616,7 @@ class TestMissingHydrogenGuard:
     """
 
     @staticmethod
-    def _run(implicit_counts):
+    def _run(implicit_counts, props=()):
         fn = extract_function(
             PLUGIN_PATH,
             "XtbOptimizerDialog",
@@ -640,6 +640,7 @@ class TestMissingHydrogenGuard:
         mol = MagicMock()
         mol.GetNumConformers.return_value = 1
         mol.GetAtoms.return_value = atoms
+        mol.HasProp.side_effect = lambda name: name in props
         self_mock = MagicMock()
         self_mock.context = MagicMock()
         self_mock.context.current_mol = mol
@@ -659,4 +660,9 @@ class TestMissingHydrogenGuard:
 
     def test_explicit_only_molecule_proceeds(self):
         self_mock, mol = self._run([0, 0, 0])
+        self_mock._set_running.assert_called()
+
+    def test_xyz_loaded_without_chemistry_checks_proceeds(self):
+        # Ni(CO)4 from XYZ: every atom is listed, the bonds are only guessed.
+        self_mock, mol = self._run([12, 0, 0], props=("_xyz_skip_checks",))
         self_mock._set_running.assert_called()

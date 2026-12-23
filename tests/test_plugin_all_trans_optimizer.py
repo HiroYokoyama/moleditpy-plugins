@@ -71,6 +71,7 @@ class TestAllTransRunPlugin:
     def _load(self):
         with mock_optional_imports():
             mod = load_plugin(ALL_TRANS_PATH)
+        mod._closest_contact = lambda *args: 3.0  # numpy arrays, not mocks
         return mod
 
     def _context(self, mol):

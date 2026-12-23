@@ -135,6 +135,15 @@ def parse_formula(formula):
     return {el: _tidy_number(c) for el, c in total.items() if c > 0}
 
 
+def molecule_formula(mol):
+    """Formula of a molecule without its dummy atoms (atomic number 0).
+
+    RDKit writes them as "*2" or "[1*]", which reads as a solvate dot here.
+    """
+    formula = str(rdMolDescriptors.CalcMolFormula(mol, separateIsotopes=True))
+    return re.sub(r"(?:\[\d+\*\]|\*)\d*", "", formula)
+
+
 def _parse_simple_formula(formula):
     formula = re.sub(r"\s+", "", formula)
     formula = re.sub(r"[+-]\d*$", "", formula)
@@ -366,7 +375,7 @@ class ElementalAnalysisDialog(QDialog):
         if self.mol and Chem is not None:
             try:
                 self.formula_input.setText(
-                    str(rdMolDescriptors.CalcMolFormula(self.mol, separateIsotopes=True))
+                    molecule_formula(self.mol)
                 )
             except (RuntimeError, AttributeError, TypeError, ValueError) as _e:
                 logging.warning("[elemental_analysis.py] silenced: %s", _e)
@@ -520,17 +529,29 @@ class ElementalAnalysisDialog(QDialog):
             return
 
         try:
-            if self.use_2d_check.isChecked():
+            from_2d = self.use_2d_check.isChecked()
+            unreadable = False
+            if from_2d:
                 mw = self.context.get_main_window()
                 if hasattr(mw, "state_manager") and hasattr(
                     mw.state_manager.data, "to_rdkit_mol"
                 ):
                     new_mol = mw.state_manager.data.to_rdkit_mol()
+                    if new_mol is None:
+                        # Without a drawing (XYZ import) the 3D structure is
+                        # used as it is; an unreadable drawing is only reported.
+                        from_2d = False
+                        unreadable = bool(getattr(mw.state_manager.data, "atoms", None))
+                        if not unreadable:
+                            new_mol = self.context.current_molecule
                 else:
                     new_mol = self.context.current_molecule
             else:
                 new_mol = self.context.current_molecule
 
+            self.formula_input.setPlaceholderText(
+                "The 2D drawing could not be read" if unreadable else ""
+            )
             if new_mol is None:
                 self.mol = None
                 self.formula_input.clear()
@@ -539,9 +560,9 @@ class ElementalAnalysisDialog(QDialog):
             self.mol = new_mol
 
             mol_to_calc = (
-                Chem.AddHs(self.mol) if self.use_2d_check.isChecked() else self.mol
+                Chem.AddHs(self.mol) if from_2d else self.mol
             )
-            current_formula = rdMolDescriptors.CalcMolFormula(mol_to_calc, separateIsotopes=True)
+            current_formula = molecule_formula(mol_to_calc)
 
             if self.formula_input.text() != current_formula:
                 self.formula_input.setText(current_formula)
@@ -640,6 +661,8 @@ class ElementalAnalysisDialog(QDialog):
         """(base64 PNG, width, height) of the structure, or ('', 0, 0)."""
         if not self.mol:
             return "", 0, 0
+        if self.sync_check.isEnabled() and not self.sync_check.isChecked():
+            return "", 0, 0  # a typed formula need not be the drawn molecule
 
         # 1. The user's own 2D view
         scene = self.context.scene

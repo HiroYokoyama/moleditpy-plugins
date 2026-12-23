@@ -228,8 +228,10 @@ class TestAcceptRejectCloseReal:
     def test_reject_restores_original_coords_and_refreshes_view(self, dlg):
         conf = dlg.target_mol.GetConformer()
         original = [conf.GetAtomPosition(i) for i in range(dlg.target_mol.GetNumAtoms())]
-        # Mutate the live conformer to simulate a preview having changed it.
-        conf.SetAtomPosition(0, _Point3D(9.0, 9.0, 9.0))
+        _run_search_sync(dlg)
+        dlg.table.setCurrentCell(0, 0)
+        assert tuple(conf.GetAtomPosition(0)) != tuple(original[0])
+        dlg.context.refresh_3d_view.reset_mock()
         dlg.reject()
         restored = conf.GetAtomPosition(0)
         assert restored.x == pytest.approx(original[0].x)
@@ -237,6 +239,25 @@ class TestAcceptRejectCloseReal:
         assert restored.z == pytest.approx(original[0].z)
         dlg.context.refresh_3d_view.assert_called_once()
         dlg.context.register_window.assert_called_with("main_panel", None)
+
+    def test_reject_without_a_preview_keeps_edits_made_meanwhile(self, dlg):
+        # The dialog is not modal: the geometry may change in the main window.
+        conf = dlg.target_mol.GetConformer()
+        conf.SetAtomPosition(0, _Point3D(9.0, 9.0, 9.0))
+        dlg.reject()
+        assert tuple(conf.GetAtomPosition(0)) == (9.0, 9.0, 9.0)
+
+    def test_reject_goes_back_to_the_start_of_the_search(self, dlg):
+        conf = dlg.target_mol.GetConformer()
+        conf.SetAtomPosition(0, _Point3D(9.0, 9.0, 9.0))
+        _run_search_sync(dlg)
+        dlg.table.setCurrentCell(0, 0)
+        # A second search started from the preview still returns to the start.
+        _run_search_sync(dlg)
+        dlg.table.setCurrentCell(0, 0)
+        assert tuple(conf.GetAtomPosition(0)) != (9.0, 9.0, 9.0)
+        dlg.reject()
+        assert tuple(conf.GetAtomPosition(0)) == (9.0, 9.0, 9.0)
 
     def test_close_event_delegates_to_accept(self, dlg, monkeypatch):
         calls = []
@@ -341,6 +362,13 @@ class TestRunSearchReal:
         assert "Error during search" in calls["warning"][0][2]
         assert dlg.lbl_info.text() == "Failed."
         assert dlg.btn_run.isEnabled()
+
+    def test_separate_fragments_are_refused(self, dlg, monkeypatch):
+        calls = _no_block_msgbox(monkeypatch, _conf_rn)
+        dlg.context.current_mol = _real_mol_with_conformer("CC(=O)[O-].[Na+]")
+        dlg.run_search()
+        assert dlg.worker is None
+        assert "fragments" in calls["warning"][0][2]
 
     def test_target_mol_refreshed_when_current_mol_changes(self, dlg):
         new_mol = _real_mol_with_conformer("CCO", seed=7)

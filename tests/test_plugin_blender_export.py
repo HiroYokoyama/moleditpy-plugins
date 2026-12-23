@@ -117,6 +117,30 @@ class TestBlenderScriptGeneration:
         script, _ = self._generate(bond_kinds=("SINGLE", "DOUBLE", "TRIPLE"))
         ast.parse(script)  # must not raise
 
+    def test_material_colors_are_converted_to_linear(self):
+        script, _ = self._generate()
+        ns = {}
+        start = script.index("def srgb_to_linear")
+        exec(script[start:script.index("def create_material")], ns)
+        assert ns["srgb_to_linear"](0x22 / 255) == pytest.approx(0.01600, abs=1e-5)
+        assert ns["srgb_to_linear"](0.04) == pytest.approx(0.04 / 12.92)
+        assert "color = tuple(srgb_to_linear(c) for c in color)" in script
+
+    def test_both_projections_fit_the_picture_height(self):
+        script, _ = self._generate()
+        assert script.count("sensor_fit = 'VERTICAL'") == 1
+        assert script.index("sensor_fit") < script.index("if orthographic:")
+
+    def test_key_light_aims_at_the_molecule(self):
+        script, _ = self._generate(bond_kinds=("SINGLE", "SINGLE"))
+        assert "    look_at = (1.500000, 0.000000, 0.000000)" in script
+        assert "), look_at, energy=2.5" in script
+        assert "(Vector(target) - Vector(location)).normalized()" in script
+
+    def test_objects_leave_every_other_collection(self):
+        script, _ = self._generate()
+        assert "for collection in list(obj.users_collection):" in script
+
     def test_clear_scene_flag_present(self):
         script, _ = self._generate()
         assert "CLEAR_SCENE = True" in script

@@ -85,6 +85,14 @@ def _isotope_mass(pt, sym):
     return None
 
 
+def formula_charge(formula):
+    """Net charge written at the end of a formula, e.g. -1 for "C7H5O2-"."""
+    match = re.search(r"([+-])(\d*)$", re.sub(r"\s+", "", formula))
+    if not match:
+        return 0
+    return int(match[1] + (match[2] or "1"))
+
+
 MAX_ISOTOPE_ATOMS = 10000
 MAX_PROFILE_POINTS = 500000
 
@@ -285,6 +293,8 @@ class MSSpectrumDialog(QDialog):
         layout.addLayout(btn_layout)
 
         # Signals
+        # The adducts depend on the charge written in the formula
+        self.formula_input.textChanged.connect(self.update_adduct_options)
         self.formula_input.textChanged.connect(lambda: self.recalc_peaks(reset=True))
         self.formula_input.textEdited.connect(lambda: self.sync_check.setChecked(False))
         self.adduct_combo.currentIndexChanged.connect(
@@ -341,18 +351,30 @@ class MSSpectrumDialog(QDialog):
 
         try:
             # Use 2D molecule if checked to enable analysis without 3D generation
-            if self.use_2d_check.isChecked():
+            from_2d = self.use_2d_check.isChecked()
+            unreadable = False
+            if from_2d:
                 # V3 Architecture: Use state_manager.data.to_rdkit_mol()
                 mw = self.context.get_main_window()
                 if hasattr(mw, "state_manager") and hasattr(
                     mw.state_manager.data, "to_rdkit_mol"
                 ):
                     new_mol = mw.state_manager.data.to_rdkit_mol()
+                    if new_mol is None:
+                        # Without a drawing (XYZ import) the 3D structure is
+                        # used as it is; an unreadable drawing is only reported.
+                        from_2d = False
+                        unreadable = bool(getattr(mw.state_manager.data, "atoms", None))
+                        if not unreadable:
+                            new_mol = self.context.current_molecule
                 else:
                     new_mol = self.context.current_molecule
             else:
                 new_mol = self.context.current_molecule
 
+            self.formula_input.setPlaceholderText(
+                "The 2D drawing could not be read" if unreadable else ""
+            )
             if new_mol is None:
                 self.mol = None
                 self._synced_signature = None
@@ -366,7 +388,7 @@ class MSSpectrumDialog(QDialog):
             # For MS Spectrum, we usually want the formula including Hs
             # We don't modify the original mol, just calculate on a version with Hs
             mol_to_calc = (
-                Chem.AddHs(self.mol) if self.use_2d_check.isChecked() else self.mol
+                Chem.AddHs(self.mol) if from_2d else self.mol
             )
             current_formula = Chem.rdMolDescriptors.CalcMolFormula(mol_to_calc, separateIsotopes=True)
 
@@ -442,6 +464,12 @@ class MSSpectrumDialog(QDialog):
         }
         return "".join(mapping.get(c, c) for c in str(txt))
 
+    def adduct_count(self):
+        """Number of adduct ions that takes the drawn charge to z."""
+        charge_val = self.charge_spin.value()
+        drawn = formula_charge(self.formula_input.text())
+        return charge_val - drawn if charge_val >= 0 else drawn - charge_val
+
     def update_adduct_options(self):
         # Save current choice
         current_idx = self.adduct_combo.currentIndex()
@@ -467,7 +495,8 @@ class MSSpectrumDialog(QDialog):
         charge_str = f"{z_super}{sign}"
 
         # Format Count (coefficient) (e.g. 2 or "")
-        n_str = str(z) if z > 1 else ""
+        n = self.adduct_count()
+        n_str = str(n) if n > 1 else ""
 
         if charge_val > 0:  # Positive
             items = [
@@ -487,6 +516,8 @@ class MSSpectrumDialog(QDialog):
                 f"CH3COO (Acetate) [M+{n_str}CH{self.to_subscript(3)}COO]{charge_str}",
             ]
 
+        if n < 1:
+            items = items[:1]  # M already has this charge
         self.adduct_combo.addItems(items)
 
         # Restore index if safe, else 0
@@ -678,6 +709,8 @@ class MSSpectrumDialog(QDialog):
         # Format formula (C6H6 -> C₆H₆)
         sub_map = str.maketrans("0123456789", "₀₁₂₃₄₅₆₇₈₉")
         formula_formatted = formula_raw.translate(sub_map)
+        # The charge of the ion follows the brackets
+        base_formatted = re.sub(r"[+-]\d*$", "", formula_raw).translate(sub_map)
 
         full_adduct_str = self.adduct_combo.currentText()
 
@@ -687,7 +720,7 @@ class MSSpectrumDialog(QDialog):
         else:
             adduct_display = full_adduct_str
 
-        adduct_display = adduct_display.replace("M", formula_formatted)
+        adduct_display = adduct_display.replace("M", base_formatted)
 
         if self.charge_spin.value() == 0:
             adduct_display = "Neutral"
@@ -770,7 +803,7 @@ class MSSpectrumDialog(QDialog):
         mode = "Positive" if charge_val > 0 else "Negative"
         species_idx = self.adduct_combo.currentIndex()
 
-        delta = self.get_adduct_delta(species_idx, mode, charge)
+        delta = self.get_adduct_delta(species_idx, mode, self.adduct_count())
 
         # Merge counts
         final_counts = base_counts.copy()
@@ -952,7 +985,9 @@ class MSSpectrumDialog(QDialog):
         mol_b64 = ""
         img_w, img_h = 0, 0
 
-        if self.mol:
+        # With sync off, a typed formula need not be the drawn molecule
+        synced = self.sync_check.isChecked() or not self.sync_check.isEnabled()
+        if self.mol and synced:
             # 1. Try to grabbing from Main Window Scene (User's View) via context.scene
             if self.context.scene:
                 try:

@@ -168,7 +168,7 @@ class TestMoleculeResolverDialog:
                 ]
             }
         }
-        with patch.object(_pubchem.requests, "get", return_value=response):
+        with patch.object(_pubchem.requests, "post", return_value=response):
             dlg.run_search()
         assert dlg.table.rowCount() == 1
         assert dlg.table.item(0, 0).text() == "Ethanol"
@@ -180,7 +180,7 @@ class TestMoleculeResolverDialog:
         dlg.line_input.setText("nosuchcompound")
         response = MagicMock()
         response.status_code = 404
-        with patch.object(_pubchem.requests, "get", return_value=response):
+        with patch.object(_pubchem.requests, "post", return_value=response):
             dlg.run_search()
         assert dlg.lbl_info.text() == "Not found in PubChem search."
         assert dlg.table.rowCount() == 0
@@ -193,7 +193,7 @@ class TestMoleculeResolverDialog:
             pass
 
         with patch.object(
-            _pubchem.requests, "get", side_effect=_FakeRequestException("offline")
+            _pubchem.requests, "post", side_effect=_FakeRequestException("offline")
         ), patch.object(
             _pubchem.requests.exceptions, "RequestException", _FakeRequestException
         ), patch.object(_pubchem, "QMessageBox") as mb:
@@ -209,7 +209,7 @@ class TestMoleculeResolverDialog:
             pass
 
         with patch.object(
-            _pubchem.requests, "get", side_effect=ValueError("kaboom")
+            _pubchem.requests, "post", side_effect=ValueError("kaboom")
         ), patch.object(
             _pubchem.requests.exceptions, "RequestException", _FakeRequestException
         ), patch.object(_pubchem, "QMessageBox") as mb:

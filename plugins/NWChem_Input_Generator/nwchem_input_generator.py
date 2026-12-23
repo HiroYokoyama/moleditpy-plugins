@@ -33,6 +33,9 @@ SETTINGS_FILE = os.path.join(os.path.dirname(__file__), "nwchem_input_generator.
 
 JOB_MANAGER_PLUGIN_NAME = "Job Manager"
 
+# First entry of the preset list: keep the settings as they are.
+NO_PRESET = "(none)"
+
 
 def find_job_manager(main_window):
     """The Job Manager module when it is installed and offers submit_file, else None.
@@ -58,6 +61,19 @@ XC_KEYWORDS = {
     "blyp": "becke88 lyp", "lda": "slater vwn_5",
     "tpss": "xtpss03 ctpss03", "m06": "m06", "m06-2x": "m06-2x",
 }
+
+
+def _basis_covers(basis, atomic_num):
+    """True when NWChem's library (7.2.2) has the basis set for the element."""
+    z = atomic_num
+    basis = basis.lower()
+    if basis.startswith("def2-"):
+        return z <= 57 or 72 <= z <= 86
+    if basis.startswith("6-311g"):
+        return z <= 20 or 31 <= z <= 36 or z == 53
+    if basis.startswith("cc-"):
+        return z <= 36 and z != 19
+    return z <= 36  # 6-31G*
 
 
 def _scf_spin_lines(mult):
@@ -274,7 +290,8 @@ class NwchemSetupDialog(QDialog):
 
         if has_heavy:
             self.ecp_warning.setText(
-                "Warning: Heavy atoms detected. Consider using ECPs (e.g. LANL2DZ) manually."
+                "Heavy atoms detected: use a def2 basis set. Its effective core "
+                "potential (ECP) is written to the input."
             )
         else:
             self.ecp_warning.setText("")
@@ -311,10 +328,30 @@ class NwchemSetupDialog(QDialog):
 
         # Basis
         basis_name = self.basis_combo.currentText()
-        lines.append("basis spherical" if basis_name.lower().startswith(("cc-", "aug-cc-", "def2-")) else "basis")
+        elements = {}
+        if self.mol:
+            for atom in self.mol.GetAtoms():
+                elements[atom.GetSymbol()] = atom.GetAtomicNum()
+        missing = [s for s, z in elements.items() if not _basis_covers(basis_name, z)]
+        if missing:
+            raise ValueError(
+                f"NWChem has no {basis_name} basis set for {', '.join(sorted(missing))}."
+            )
+        # 6-31G* is defined with Cartesian d functions, the others are spherical.
+        spherical = basis_name.lower().startswith(("cc-", "aug-cc-", "def2-", "6-311g"))
+        lines.append("basis spherical" if spherical else "basis")
         lines.append(f'  * library "{self.basis_combo.currentText()}"')
         lines.append("end")
         lines.append("")
+
+        # The def2 sets describe only the valence electrons beyond Kr. The
+        # potential goes by element: "*" fails for elements without one.
+        ecp_elements = sorted(s for s, z in elements.items() if z > 36)
+        if ecp_elements:
+            lines.append("ecp")
+            lines.extend(f"  {symbol} library def2-ecp" for symbol in ecp_elements)
+            lines.append("end")
+            lines.append("")
 
         # Charge
         charge = self.charge_spin.value()
@@ -455,6 +492,7 @@ class NwchemSetupDialog(QDialog):
         current = self.preset_combo.currentText()
         self.preset_combo.blockSignals(True)
         self.preset_combo.clear()
+        self.preset_combo.addItem(NO_PRESET)
         self.preset_combo.addItems(sorted(self.presets_data.keys()))
         if current in self.presets_data:
             self.preset_combo.setCurrentText(current)
@@ -511,7 +549,7 @@ class NwchemSetupDialog(QDialog):
 
     def delete_preset(self):
         name = self.preset_combo.currentText()
-        if not name:
+        if name not in self.presets_data:
             return
         confirm = QMessageBox.question(self, "Confirm", f"Delete preset '{name}'?")
         if confirm == QMessageBox.StandardButton.Yes:

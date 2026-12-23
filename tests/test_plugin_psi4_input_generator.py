@@ -407,7 +407,7 @@ class TestPsi4ApplySelectedPreset:
         self.task_combo.setCurrentText.assert_called_once_with("optimize")
         self.mem_spin.setValue.assert_called_once_with(16)
         self.thread_spin.setValue.assert_called_once_with(8)
-        self.update_preview.assert_called_once()
+        self.update_auto_reference.assert_called_once()
 
     def test_missing_fields_fall_back_to_defaults(self):
         self = self._run("b1", {"b1": {}})

@@ -121,6 +121,7 @@ class TestAllTransRunPlugin:
     def test_applies_one_dihedral_per_bond(self, no_msgbox, monkeypatch):
         set_dihedral = MagicMock()
         patch_mock_attr(monkeypatch, _all_trans, "rdMolTransforms", "SetDihedralDeg", set_dihedral)
+        monkeypatch.setattr(_all_trans, "_closest_contact", lambda *args: 3.0)
         ctx = _ctx()
         mol = MagicMock()
         mol.GetNumConformers.return_value = 1
@@ -140,3 +141,57 @@ class TestAllTransRunPlugin:
 
     def test_plugin_name(self):
         assert _all_trans.PLUGIN_NAME == "All-Trans Optimizer"
+
+
+class TestAllTransRealMolecules:
+    """The plugin on real RDKit molecules."""
+
+    @staticmethod
+    def _run(smiles, seed=7):
+        Chem = pytest.importorskip("rdkit.Chem")
+        AllChem = pytest.importorskip("rdkit.Chem.AllChem")
+        mod = load_plugin_for_gui(ALL_TRANS_PATH)
+        mod.QMessageBox = MagicMock()
+        mol = Chem.AddHs(Chem.MolFromSmiles(smiles))
+        assert AllChem.EmbedMolecule(mol, randomSeed=seed) == 0
+        AllChem.MMFFOptimizeMolecule(mol, maxIters=2000)
+        ctx = _ctx()
+        ctx.current_mol = mol
+        mod.run_plugin(ctx)
+        mod.QMessageBox.critical.assert_not_called()
+        return mod, mol
+
+    @staticmethod
+    def _dihedral(mod, mol, atoms):
+        return abs(mod.rdMolTransforms.GetDihedralDeg(mol.GetConformer(), *atoms))
+
+    @pytest.mark.parametrize(
+        "smiles, floor",
+        [("CCC(CC)CCCCCC", 1.5), ("CCCCC(CCCC)CCCC", 1.5), ("CCCC[N+](CCCC)(CCCC)CCCC", 1.5)],
+    )
+    def test_branches_are_not_folded_onto_the_main_chain(self, smiles, floor):
+        for seed in (1, 7, 42):
+            mod, mol = self._run(smiles, seed)
+            assert mod._closest_contact(mol) > floor
+
+    def test_main_chain_of_a_branched_molecule_is_all_trans(self):
+        mod, mol = self._run("CCC(CC)CCCCCC")
+        chain = [1, 2, 5, 6, 7, 8, 9, 10]
+        for start in range(1, len(chain) - 3):
+            assert self._dihedral(mod, mol, chain[start : start + 4]) == pytest.approx(
+                180.0, abs=0.01
+            )
+
+    def test_unbranched_chain_is_all_trans_without_a_warning(self):
+        mod, mol = self._run("CCCCCCCC")
+        for start in range(5):
+            assert self._dihedral(mod, mol, range(start, start + 4)) == pytest.approx(
+                180.0, abs=0.01
+            )
+        assert "contact" not in mod.QMessageBox.information.call_args[0][2]
+
+    def test_remaining_clash_is_reported(self):
+        # Two tert-butyl groups on the same carbon cannot be cleared by rotation.
+        mod, mol = self._run("CC(C)(C)C(C(C)(C)C)CC(C(C)(C)C)C(C)(C)C")
+        assert mod._closest_contact(mol) < mod._CLASH_DISTANCE
+        assert "Optimize" in mod.QMessageBox.information.call_args[0][2]

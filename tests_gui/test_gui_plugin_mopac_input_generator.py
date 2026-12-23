@@ -122,7 +122,7 @@ class TestMopacSetupDialog:
         assert not dlg.preview_text.isReadOnly()
 
     def test_preset_combo_initially_empty(self, dlg):
-        assert dlg.preset_combo.count() == 0
+        assert [dlg.preset_combo.itemText(i) for i in range(dlg.preset_combo.count())] == ["(none)"]
 
 
 class TestMopacApplyTemplateReal:
@@ -143,7 +143,7 @@ class TestMopacApplyTemplateReal:
 
     def test_thermodynamics_template(self, dlg):
         dlg.template_combo.setCurrentText("Thermodynamics (PM7)")
-        assert dlg.keywords_edit.text() == "PM7 FORCE THERMO"
+        assert dlg.keywords_edit.text() == "PM7 PRECISE OLDGEO FORCE THERMO"
 
     def test_transition_state_template(self, dlg):
         dlg.template_combo.setCurrentText("Transition State (PM7 TS)")
@@ -279,6 +279,14 @@ class TestMopacPresetsReal:
         assert "MyPreset" in dlg.presets_data
         assert dlg.keywords_edit.text() == "PM6 PRECISE"
 
+        # A new dialog offers the preset without applying it.
+        other = _mopac.MopacSetupDialog(parent=None, mol=None)
+        assert other.preset_combo.currentText() == "(none)"
+        assert other.keywords_edit.text() == "PM7 PRECISE"
+        other.preset_combo.setCurrentText("MyPreset")
+        assert other.keywords_edit.text() == "PM6 PRECISE"
+        other.destroy()
+
     def test_save_preset_cancelled_does_nothing(self, dlg, monkeypatch):
         monkeypatch.setattr(
             _mopac.QInputDialog, "getText", lambda *a, **k: ("", False)
@@ -298,8 +306,12 @@ class TestMopacPresetsReal:
             "question",
             lambda *a, **k: _mopac.QMessageBox.StandardButton.Yes,
         )
+        dlg.presets_data["Other"] = {"keywords": "AM1 TS"}
         dlg.delete_preset()
         assert "ToDelete" not in dlg.presets_data
+        # The next preset is not applied in its place.
+        assert dlg.preset_combo.currentText() == "(none)"
+        assert dlg.keywords_edit.text() == "PM7 PRECISE"
 
     def test_delete_preset_no_selection_is_noop(self, dlg):
         dlg.preset_combo.clear()

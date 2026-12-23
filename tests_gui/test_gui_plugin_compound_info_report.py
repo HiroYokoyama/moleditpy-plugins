@@ -848,6 +848,21 @@ def test_charged_report_uses_charge_correct_mz(qapp):
 
 
 @requires_real_chem
+@pytest.mark.parametrize("smiles, mz", [
+    ("CCCC[N+](CCCC)(CCCC)CCCC", "242.2842"), ("[O-]C(=O)c1ccccc1", "121.0295"),
+])
+def test_ion_mass_accounts_for_the_electron(qapp, smiles, mz):
+    # RDKit's ExactMolWt already includes the electrons of a charged molecule.
+    from rdkit import Chem
+    d = _real_dlg(Chem.MolFromSmiles(smiles))
+    try:
+        charge = Chem.GetFormalCharge(d.mol)
+        assert d.calculate_adducts(Descriptors.ExactMolWt(d.mol), charge)[0][1] == mz
+    finally:
+        d.close()
+
+
+@requires_real_chem
 def test_hydrogen_free_report_has_no_deprotonation(qapp):
     from rdkit import Chem
     d = _real_dlg(Chem.MolFromSmiles("ClCl"))
