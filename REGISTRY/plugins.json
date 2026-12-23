@@ -3603,7 +3603,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "ADF Input Generator",
-    "version": "0.1.1",
+    "version": "0.1.2",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_adf_input_generator",
@@ -3615,9 +3615,9 @@
     "dependencies": [
       "PySide6-Essentials"
     ],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_adf_input_generator/releases/download/v0.1.1/adf_input_generator_0.1.1.zip",
-    "lastUpdated": "2026-12-16",
-    "sha256": "b7437bf128763c78e73f1d80d74d8d7701346294b29e9cf02839637bef5d096b",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_adf_input_generator/releases/download/v0.1.2/adf_input_generator_0.1.2.zip",
+    "lastUpdated": "2026-12-23",
+    "sha256": "f868f6690c1ec68f17ffdc7ff1dbb436cea577b3e2d94c137f51c982908a7f65",
     "firstAppeared": "2026-11-28",
     "supported_python_version": ">=3.9",
     "supported_os": [
