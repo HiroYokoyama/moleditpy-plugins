@@ -3514,7 +3514,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "TURBOMOLE Input Generator",
-    "version": "0.1.3",
+    "version": "0.1.4",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_turbomole_input_generator",
@@ -3526,9 +3526,9 @@
     "dependencies": [
       "PySide6-Essentials"
     ],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_turbomole_input_generator/releases/download/v0.1.3/turbomole_input_generator_0.1.3.zip",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_turbomole_input_generator/releases/download/v0.1.4/turbomole_input_generator_0.1.4.zip",
     "lastUpdated": "2026-12-23",
-    "sha256": "13a9325cedc8166603ccac5384f1f1212a0ba7059aa2493e7b6e9b54a0df18e2",
+    "sha256": "ade4cb13df9406a813474144f2c75f09f5ed2c9d6246c5a42840caf14f3f4425",
     "firstAppeared": "2026-11-28",
     "supported_python_version": ">=3.9",
     "supported_os": [
