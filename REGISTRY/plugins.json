@@ -3411,7 +3411,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "Force Field Builder",
-    "version": "0.2.7",
+    "version": "0.2.8",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_force_field_builder",
@@ -3426,9 +3426,9 @@
       "openmmforcefields",
       "acpype"
     ],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_force_field_builder/releases/download/v0.2.7/force_field_builder_0.2.7.zip",
-    "lastUpdated": "2026-12-13",
-    "sha256": "4fb635cd5a4ee65fad889b871b292e495073196420a364cbb33c44df72eab0fc",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_force_field_builder/releases/download/v0.2.8/force_field_builder_0.2.8.zip",
+    "lastUpdated": "2026-12-23",
+    "sha256": "8eacaee933d672febcfad5d084d81d82f2340e40a76a00fabfb799736f768183",
     "firstAppeared": "2026-11-26",
     "supported_python_version": ">=3.10",
     "supported_os": [
