@@ -1937,7 +1937,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "Strain Homodesmotic Reaction Generator",
-    "version": "0.12.1",
+    "version": "0.12.2",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "description": "Detect strain-molecule bonding environments and build a draft homodesmotic reaction balance.",
@@ -1948,10 +1948,10 @@
       "numpy",
       "scipy"
     ],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_strain_homodesmotic_reaction_generator/releases/download/v0.12.1/strain_homodesmotic_reaction_generator_0.12.1.zip",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_strain_homodesmotic_reaction_generator/releases/download/v0.12.2/strain_homodesmotic_reaction_generator_0.12.2.zip",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_strain_homodesmotic_reaction_generator",
     "lastUpdated": "2026-12-23",
-    "sha256": "2b46ba5b3c1141201b8e9503209fa301a4fba82aba85fe57f9c7d25a7cf68884",
+    "sha256": "fe48e8e0d29585f8ebab9655a68035cd5cba6341ace1140d4734cff97b846b93",
     "firstAppeared": "2026-06-09",
     "supported_python_version": ">=3.9",
     "supported_os": [
