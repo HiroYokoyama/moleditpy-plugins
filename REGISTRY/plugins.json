@@ -2869,7 +2869,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0,<6.0.0",
     "name": "Encrypted Project Pro",
-    "version": "1.0.2",
+    "version": "1.1.0",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_encrypted_project_pro",
@@ -2884,9 +2884,9 @@
     "optional_dependencies": [
       "yubikey-manager>=5.9,<6"
     ],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_encrypted_project_pro/releases/download/v1.0.2/encrypted_project_pro_1.0.2.zip",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_encrypted_project_pro/releases/download/v1.1.0/encrypted_project_pro_1.1.0.zip",
     "lastUpdated": "2026-12-23",
-    "sha256": "4d5961071f047b24cbb096f4c72c282eb349177141edc2cca63824e922b11412",
+    "sha256": "8198e05d590f2ea3679751cd4eafc4cb239709c15cba300ffd5c503b8a6dc917",
     "firstAppeared": "2026-11-03",
     "supported_python_version": ">=3.10",
     "supported_os": [
