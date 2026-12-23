@@ -1,3 +1,7 @@
+import math
+import os
+from contextlib import contextmanager
+
 from PySide6.QtWidgets import (
     QDialog,
     QVBoxLayout,
@@ -17,6 +21,45 @@ PLUGIN_DESCRIPTION = (
     "Take high-resolution screenshots of the 3D view with custom resolution."
 )
 PLUGIN_CONTEXT = None
+
+RASTER_EXTENSIONS = (".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff")
+VECTOR_EXTENSIONS = (".svg", ".pdf", ".eps", ".ps")
+
+
+def complete_filename(filename, filter_selected):
+    """*filename* with a lower-case extension, taken from the filter if needed."""
+    stem, extension = os.path.splitext(filename)
+    if extension.lower() in RASTER_EXTENSIONS + VECTOR_EXTENSIONS:
+        return stem + extension.lower()
+    chosen = [e for e in (".png", ".jpg", ".bmp", ".tif", ".svg") if f"*{e}" in filter_selected]
+    if chosen:
+        return filename + chosen[0]
+    return filename if extension else filename + ".png"
+
+
+@contextmanager
+def whole_view(plotter, width, height):
+    """Widen the view while a picture narrower in shape than the pane is taken."""
+    pane_width, pane_height = plotter.window_size
+    if min(pane_width, pane_height) <= 0:
+        yield
+        return
+    # The camera keeps its vertical field, so a narrower picture loses the sides.
+    factor = (pane_width / pane_height) / (width / height)
+    if factor <= 1.0:
+        yield
+        return
+    camera = plotter.camera
+    angle, scale = camera.view_angle, camera.parallel_scale
+    camera.view_angle = math.degrees(
+        2.0 * math.atan(math.tan(math.radians(angle) / 2.0) * factor)
+    )
+    camera.parallel_scale = scale * factor
+    try:
+        yield
+    finally:
+        camera.view_angle = angle
+        camera.parallel_scale = scale
 
 
 def initialize(context):
@@ -38,7 +81,8 @@ def take_screenshot(context):
 
     layout.addWidget(
         QLabel(
-            "Note: Resolution settings apply to raster images only (PNG, JPG, BMP, TIFF)"
+            "Note: An SVG file holds the 3D view as a bitmap of this size, not as "
+            "vector shapes."
         )
     )
 
@@ -163,6 +207,26 @@ def take_screenshot(context):
             "PNG Images (*.png);;JPEG Images (*.jpg *.jpeg);;BMP Images (*.bmp);;TIFF Images (*.tif *.tiff);;SVG Images (*.svg);;All Files (*)",
         )
         if filename:
+            completed = complete_filename(filename, filter_selected)
+            # The save dialog asked only about the name as it was typed.
+            if (
+                completed != filename
+                and os.path.exists(completed)
+                and not (
+                    os.path.exists(filename) and os.path.samefile(filename, completed)
+                )
+            ):
+                reply = QMessageBox.question(
+                    mw,
+                    "Replace File",
+                    f"{completed}\nalready exists. Replace it?",
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                    QMessageBox.StandardButton.No,
+                )
+                if reply != QMessageBox.StandardButton.Yes:
+                    return
+            filename = completed
+
             try:
                 # Handle SVG (vector) separately
                 # Handle Background Override
@@ -182,9 +246,7 @@ def take_screenshot(context):
                     # For Raster, we handle via 'transparent_background' param.
                     # For Vector, we MUST set a solid color because GL2PS transparency is unreliable.
                     # We will default to WHITE for "Transparent" vector export as a safe fallback.
-                    is_vector = filename.lower().endswith(
-                        (".svg", ".pdf", ".eps", ".ps")
-                    )
+                    is_vector = filename.endswith(VECTOR_EXTENSIONS)
                     if is_vector or is_opaque:
                         target_bg = "white"
                         # Optionally warn user?
@@ -201,13 +263,12 @@ def take_screenshot(context):
 
                 try:
                     # Handle SVG (vector) separately
-                    if (
-                        filename.lower().endswith(".svg")
-                        or filename.lower().endswith(".pdf")
-                        or filename.lower().endswith(".eps")
-                        or filename.lower().endswith(".ps")
-                    ):
-                        context.plotter.save_graphic(filename)
+                    if filename.endswith(VECTOR_EXTENSIONS):
+                        # VTK exports shaded 3D objects as a bitmap of the
+                        # window, so the window needs the chosen size.
+                        with whole_view(context.plotter, width, height):
+                            with context.plotter.window_size_context((width, height)):
+                                context.plotter.save_graphic(filename)
                     else:
                         # PyVista Screenshot with custom window_size
                         param_dict = {"window_size": (width, height)}
@@ -217,7 +278,8 @@ def take_screenshot(context):
                         elif rb_trans.isChecked():
                             param_dict["transparent_background"] = True
 
-                        context.plotter.screenshot(filename, **param_dict)
+                        with whole_view(context.plotter, width, height):
+                            context.plotter.screenshot(filename, **param_dict)
                 finally:
                     # Restore background
                     if original_bg:
