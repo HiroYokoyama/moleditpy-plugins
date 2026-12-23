@@ -9,6 +9,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 from conftest import load_plugin, make_context, mock_optional_imports
 
 PLUGINS_DIR = Path(__file__).resolve().parents[1] / "plugins"
@@ -707,3 +709,86 @@ class TestApplyChangesToThreeD:
         legacy_mw.compute_manager.on_calculation_finished.assert_called_once_with(
             new_mol
         )
+
+
+# ---------------------------------------------------------------------------
+# Repeated Apply with real RDKit and the host's relabelling
+# ---------------------------------------------------------------------------
+
+
+class _HostComputeManager:
+    """The part of the host's on_calculation_finished that relabels atoms: a
+    result without a worker number gets its ids from original_atom_properties."""
+
+    def __init__(self, context, ids):
+        self.context = context
+        self.original_atom_properties = dict(enumerate(ids))
+
+    def on_calculation_finished(self, mol):
+        for i, orig_id in self.original_atom_properties.items():
+            if i < mol.GetNumAtoms():
+                mol.GetAtomWithIdx(i).SetIntProp("_original_atom_id", orig_id)
+        self.context.current_molecule = mol
+
+
+class TestRepeatedApplyKeepsAtomIds:
+    @staticmethod
+    def _chain(chem, ids):
+        mol = chem.MolFromSmiles("C" * len(ids))
+        for atom, oid in zip(mol.GetAtoms(), ids):
+            atom.SetIntProp("_original_atom_id", oid)
+        return mol
+
+    @staticmethod
+    def _positions(mol):
+        conf = mol.GetConformer()
+        return {
+            a.GetIntProp("_original_atom_id"): tuple(conf.GetAtomPosition(a.GetIdx()))
+            for a in mol.GetAtoms()
+            if a.HasProp("_original_atom_id")
+        }
+
+    def _setup(self, last_conversion_ids):
+        chem = pytest.importorskip("rdkit.Chem")
+        all_chem = pytest.importorskip("rdkit.Chem.AllChem")
+        with mock_optional_imports():
+            mod = load_plugin(STRUCTURAL_PATH)
+        mod.Chem, mod.AllChem = chem, all_chem
+
+        mol_3d = chem.AddHs(self._chain(chem, range(6)))
+        assert all_chem.EmbedMolecule(mol_3d, randomSeed=7) == 0
+
+        inst = object.__new__(mod.StructuralUpdaterPlugin)
+        inst.context = MagicMock()
+        inst.context.current_molecule = mol_3d
+        inst.force_full_conversion = MagicMock()
+        inst.mw = MagicMock()
+        inst.mw.compute_manager = _HostComputeManager(inst.context, last_conversion_ids)
+
+        def apply(ids):
+            inst.mw.state_manager.data.to_rdkit_mol.return_value = self._chain(chem, ids)
+            inst.apply_changes_to_3d()
+            inst.force_full_conversion.assert_not_called()
+            return self._positions(inst.context.current_molecule)
+
+        return self._positions(mol_3d), apply
+
+    def test_second_apply_after_a_deletion_keeps_positions(self):
+        """Regression: after deleting atom 0, ids 1-5 became 0-4, so the next
+        Apply put every atom at its neighbour's position."""
+        before, apply = self._setup(range(6))
+        first = apply([1, 2, 3, 4, 5])
+        assert sorted(first) == [1, 2, 3, 4, 5]
+        second = apply([1, 2, 3, 4, 5, 6])  # one atom drawn at the end
+        assert sorted(second) == [1, 2, 3, 4, 5, 6]
+        for oid in (1, 2, 3, 4, 5):
+            assert first[oid] == pytest.approx(before[oid], abs=1e-3)
+            assert second[oid] == pytest.approx(before[oid], abs=1e-3)
+
+    def test_numbers_of_another_molecule_are_not_used(self):
+        """A project opened after another molecule was converted."""
+        before, apply = self._setup([40, 41, 42, 43, 44, 45, 46, 47])
+        got = apply([0, 1, 2, 3, 4])
+        assert sorted(got) == [0, 1, 2, 3, 4]
+        for oid in got:
+            assert got[oid] == pytest.approx(before[oid], abs=1e-3)

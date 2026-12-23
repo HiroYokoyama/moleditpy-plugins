@@ -13,7 +13,7 @@ from rdkit import Chem
 from rdkit.Chem import AllChem
 
 PLUGIN_NAME = "Structural Updater"
-PLUGIN_VERSION = "2026.10.27"
+PLUGIN_VERSION = "2026.12.23"
 PLUGIN_SUPPORTED_MOLEDITPY_VERSION = ">=5.0.0, <6.0.0"
 PLUGIN_AUTHOR = "HiroYokoyama"
 PLUGIN_DESCRIPTION = "Applies 2D structural changes to 3D conformation without full re-embedding."
@@ -434,6 +434,15 @@ class StructuralUpdaterPlugin:
             return
 
         # 5. Success - Update UI
+        # A bare molecule carries no worker number, so the host relabels its atoms
+        # from original_atom_properties. That still holds the numbers of the last
+        # full conversion; after a deletion they are shifted and the next Apply
+        # would put atoms at their neighbours' positions.
+        self.mw.compute_manager.original_atom_properties = {
+            atom.GetIdx(): oid
+            for atom in new_mol.GetAtoms()
+            if (oid := get_original_id(atom)) is not None
+        }
         # # [DIRECT ACCESS] to core handler
         self.mw.compute_manager.on_calculation_finished(new_mol)
 
