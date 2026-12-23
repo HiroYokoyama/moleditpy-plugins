@@ -3323,7 +3323,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "MD System Builder",
-    "version": "0.3.6",
+    "version": "0.3.7",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_md_system_builder",
@@ -3333,9 +3333,9 @@
       "MD"
     ],
     "dependencies": [],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_md_system_builder/releases/download/v0.3.6/md_system_builder_0.3.6.zip",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_md_system_builder/releases/download/v0.3.7/md_system_builder_0.3.7.zip",
     "lastUpdated": "2026-12-23",
-    "sha256": "729e065a04709e0d73443a2e8b0158e911338663471ca0e0e6b94680f3f21b9a",
+    "sha256": "6887fb27ae01b4a0fb4ed13f5b79213e3a9206bc4f239945bb247d03a9389f3b",
     "firstAppeared": "2026-11-26",
     "supported_python_version": ">=3.10",
     "supported_os": [
