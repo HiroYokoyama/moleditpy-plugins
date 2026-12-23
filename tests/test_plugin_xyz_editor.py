@@ -819,6 +819,7 @@ def _apply_changes_fn(chem_ns):
             "_copy_properties": lambda source, target: None,
             "Point3D": _FakePoint3D,
             "QMessageBox": MagicMock(),
+            "kekulized_copy": lambda mol: mol,
             "sanitize_or_clear_aromaticity": _sanitize_helper(chem_ns),
         },
     )
@@ -1261,6 +1262,7 @@ def _duplicate_fn():
             "_copy_properties": lambda source, target: None,
             "Point3D": _FakePoint3D,
             "QMessageBox": MagicMock(),
+            "kekulized_copy": lambda mol: mol,
             "sanitize_or_clear_aromaticity": _sanitize_helper(chem_ns),
         },
     )
@@ -1419,6 +1421,7 @@ def _adjust_h_fn(added=2, sanitize_raises=False, record=None):
         extra_globals={
             "Chem": chem_ns,
             "QMessageBox": MagicMock(),
+            "kekulized_copy": lambda mol: mol,
             "sanitize_or_clear_aromaticity": _sanitize_helper(chem_ns),
             "detached_hydrogen_indices": lambda mol, scope: [],
             "reopen_hydrogen_valence": lambda rw, scope: 0,

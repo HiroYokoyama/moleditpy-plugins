@@ -1479,3 +1479,132 @@ def test_coordinate_edit_preserves_chemical_properties(qapp):
     assert changed.GetProp('_Name') == 'charged chiral isotope'
     assert changed.GetIntProp('audit_number') == 123
     win.close()
+
+
+# ===========================================================================
+# Editing next to aromatic rings: the rings that were not touched must stay
+# ===========================================================================
+
+
+def _xyz_like_mol(smiles):
+    """3D molecule with explicit H and NoImplicit atoms, as read from an XYZ file."""
+    from rdkit.Chem import AllChem
+
+    mol = _Chem.AddHs(_Chem.MolFromSmiles(smiles))
+    AllChem.EmbedMolecule(mol, randomSeed=7)
+    for atom in mol.GetAtoms():
+        atom.SetNoImplicit(True)
+    return mol
+
+
+class TestXYZAromaticRingsSurviveEdits:
+    @pytest.fixture
+    def edit(self, qapp):
+        windows = []
+
+        def _open(mol):
+            w = _xyzrn.XYZEditorWindow(context=_real_ctx(mol=mol))
+            windows.append(w)
+            return w
+
+        yield _open
+        for w in windows:
+            w.update_timer.stop()
+            w.destroy()
+
+    @staticmethod
+    def _aromatic_bonds(mol):
+        return sum(b.GetIsAromatic() for b in mol.GetBonds())
+
+    @staticmethod
+    def _double_bonds(mol):
+        return sum(b.GetBondType() == _Chem.BondType.DOUBLE for b in mol.GetBonds())
+
+    @staticmethod
+    def _remove_rows(win, rows):
+        for row in sorted(rows, reverse=True):
+            win.table.clearSelection()
+            win.table.selectRow(row)
+            win.remove_selected_rows()
+
+    def test_deleting_a_ring_atom_keeps_the_other_ring(self, edit):
+        # biphenyl: ring A is atoms 0-5, ring B atoms 6-11
+        win = edit(_xyz_like_mol("c1ccccc1-c1ccccc1"))
+        self._remove_rows(win, [0])
+        win.apply_changes()
+        mol = win.context.current_molecule
+        ring_b = set(range(5, 11))
+        in_b = [
+            b
+            for b in mol.GetBonds()
+            if b.GetBeginAtomIdx() in ring_b and b.GetEndAtomIdx() in ring_b
+        ]
+        assert len(in_b) == 6 and all(b.GetIsAromatic() for b in in_b)
+        assert not set(_radicals(mol)) & ring_b
+        # The opened ring keeps its double bonds; it used to become a chain of
+        # single bonds with a radical on every carbon.
+        assert self._double_bonds(mol) == 2
+        assert win.context.show_status_message.call_args.args == (
+            "XYZ changes applied.",
+        )
+
+    def test_impossible_valence_keeps_bond_orders_and_is_reported(self, edit):
+        """C-H changed to N with the H left in place: the H is the user's to remove."""
+        win = edit(_xyz_like_mol("c1ccccc1-c1ccccc1"))
+        win.table.blockSignals(True)
+        win.table.item(0, 1).setText("N")
+        win.table.blockSignals(False)
+        win.apply_changes()
+        mol = win.context.current_molecule
+        assert self._double_bonds(mol) == 6
+        assert _radicals(mol) == []
+        assert "check bonds and hydrogens" in (
+            win.context.show_status_message.call_args.args[0]
+        )
+        win.adjust_hydrogens()
+        mol = win.context.current_molecule
+        assert _Chem.MolToSmiles(_Chem.RemoveHs(mol)) == _Chem.CanonSmiles(
+            "n1ccccc1-c1ccccc1"
+        )
+
+    def test_removing_the_nh_hydrogen_can_be_undone_by_adjust(self, edit):
+        mol = _xyz_like_mol("c1ccc2[nH]ccc2c1")
+        nitrogen = next(a for a in mol.GetAtoms() if a.GetAtomicNum() == 7)
+        h = next(n.GetIdx() for n in nitrogen.GetNeighbors() if n.GetAtomicNum() == 1)
+        win = edit(mol)
+        self._remove_rows(win, [h])
+        win.apply_changes()
+        win.adjust_hydrogens()
+        new_mol = win.context.current_molecule
+        assert _Chem.MolToSmiles(_Chem.RemoveHs(new_mol)) == _Chem.CanonSmiles(
+            "c1ccc2[nH]ccc2c1"
+        )
+        assert new_mol.GetNumAtoms() == mol.GetNumAtoms()
+
+    def test_duplicating_part_of_a_ring_keeps_the_original_rings(self, edit):
+        mol = _xyz_like_mol("c1ccccc1-c1ccccc1")
+        win = edit(mol)
+        win._select_rows({0, 1, 2}, False, 0)
+        win.duplicate_atoms()
+        new_mol = win.context.current_molecule
+        assert new_mol.GetNumAtoms() == mol.GetNumAtoms() + 3
+        assert self._aromatic_bonds(new_mol) == 12
+        assert self._double_bonds(new_mol) == 1  # C-C=C copied, not C-C-C
+
+    @pytest.mark.parametrize(
+        "smiles",
+        ["c1cc[nH]c1", "c1ccc2[nH]ccc2c1", "c1c[nH]cn1", "c1ccc2c(c1)[nH]c1ccccc12"],
+    )
+    def test_adjust_h_leaves_a_complete_aromatic_nh_alone(self, edit, smiles):
+        mol = _xyz_like_mol(smiles)
+        win = edit(mol)
+        assert win._excess_hydrogen_indices(
+            _xyzrn.kekulized_copy(mol), set(range(mol.GetNumAtoms()))
+        ) == []
+        win.adjust_hydrogens()
+        assert win.context.current_molecule is mol
+        assert "already consistent" in win.context.show_status_message.call_args.args[0]
+
+    def test_kekulized_copy_returns_the_molecule_when_rdkit_cannot(self):
+        broken = _Chem.MolFromSmiles("c1ccnc1", sanitize=False)
+        assert _xyzrn.kekulized_copy(broken) is broken

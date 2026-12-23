@@ -7,8 +7,9 @@ All tests run headlessly — PySide6 / rdkit / etc. are replaced with MagicMock.
 from __future__ import annotations
 
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import MagicMock
+
+import pytest
 
 from conftest import extract_function, load_plugin, make_context, mock_optional_imports
 
@@ -100,53 +101,27 @@ class TestPasteXYZParserMore:
 PASTE_XYZ_PATH = PLUGINS_DIR / "Paste_XYZ" / "paste_xyz.py"
 
 
-class TestApplyBondsFallback:
-    """_apply_bonds must fall back to distance-based estimation when
-    rdDetermineBonds fails, and stamp _xyz_charge either way."""
+class TestApplyBonds:
+    """_apply_bonds must let a DetermineBonds failure reach the caller: that is
+    what opens the charge prompt (before 2026.12.23 it was swallowed)."""
 
-    def _get_fn(self, chem):
+    def _get_fn(self, determine):
         return extract_function(
             PASTE_XYZ_PATH, None, "_apply_bonds",
-            extra_globals={"Chem": chem, "rdDetermineBonds": MagicMock(), "logging": __import__("logging")},
+            extra_globals={"Chem": MagicMock(), "rdDetermineBonds": determine},
         )
 
-    def test_determine_bonds_failure_falls_back_to_estimator(self):
-        chem = MagicMock()
-        chem.RWMol.side_effect = RuntimeError("no rdkit")  # force fallback
-        fn = self._get_fn(chem)
+    def test_failure_is_raised(self):
+        determine = MagicMock()
+        determine.DetermineBonds.side_effect = ValueError("charge does not match")
+        with pytest.raises(ValueError):
+            self._get_fn(determine)(MagicMock(), 0)
 
-        result_mol = MagicMock()
-        rwmol = MagicMock()
-        rwmol.GetMol.return_value = result_mol
-        mw = MagicMock()
-
-        out = fn(rwmol, -1, mw)
-
-        mw.io_manager.estimate_bonds_from_distances.assert_called_once_with(rwmol)
-        assert out is result_mol
-        result_mol.SetIntProp.assert_called_once_with("_xyz_charge", -1)
-
-    def test_estimator_exception_is_swallowed(self):
-        chem = MagicMock()
-        chem.RWMol.side_effect = RuntimeError("no rdkit")
-        fn = self._get_fn(chem)
-
-        rwmol = MagicMock()
-        mw = MagicMock()
-        mw.io_manager.estimate_bonds_from_distances.side_effect = ValueError("bad geom")
-
-        out = fn(rwmol, 0, mw)  # must not raise
-        assert out is rwmol.GetMol.return_value
-
-    def test_mw_without_io_manager_still_returns_mol(self):
-        chem = MagicMock()
-        chem.RWMol.side_effect = RuntimeError("no rdkit")
-        fn = self._get_fn(chem)
-
-        rwmol = MagicMock()
-        mw = SimpleNamespace()  # no io_manager at all
-        out = fn(rwmol, 2, mw)
-        out.SetIntProp.assert_called_once_with("_xyz_charge", 2)
+    def test_success_stamps_charge(self):
+        determine = MagicMock()
+        out = self._get_fn(determine)(MagicMock(), -1)
+        assert determine.DetermineBonds.call_args.kwargs == {"charge": -1}
+        out.SetIntProp.assert_called_once_with("_xyz_charge", -1)
 
 
 class TestResolveMolWithCharge:
@@ -158,6 +133,7 @@ class TestResolveMolWithCharge:
             extra_globals={
                 "_apply_bonds": apply_bonds,
                 "_prompt_charge": prompt_charge,
+                "_host_setting": PASTE_XYZ_MOD._host_setting,
                 "logging": __import__("logging"),
             },
         )
@@ -244,6 +220,9 @@ class TestRunPluginCancelKeepsCanvas:
                 "parse_xyz_lines": lambda text: [("C", 0.0, 0.0, 0.0)],
                 "_build_rwmol": MagicMock(),
                 "_resolve_mol_with_charge": MagicMock(return_value=resolved_mol),
+                "_host_setting": PASTE_XYZ_MOD._host_setting,
+                "_elements_without_valence": lambda mol: [],
+                "rdDetermineBonds": MagicMock(),
                 "logging": __import__("logging"),
             },
         )
@@ -449,3 +428,118 @@ class TestPromptChargeValidation:
             _PromptHarness.btn_box.accepted.fire()
 
         assert _run_prompt(script) == (3, True, False)
+
+
+# ---------------------------------------------------------------------------
+# Whole paste with real RDKit: the text goes in, the loaded molecule comes out.
+# ---------------------------------------------------------------------------
+
+ACETATE = """7
+acetate
+C -0.0800  1.3900  0.0000
+C -0.0800 -0.1500  0.0000
+O  1.0400 -0.7100  0.0000
+O -1.2100 -0.6900  0.0000
+H -1.1000  1.7800  0.0000
+H  0.4400  1.7600  0.8900
+H  0.4400  1.7600 -0.8900
+"""
+WATER = "O 0 0 0.117\nH 0 0.757 -0.471\nH 0 -0.757 -0.471"
+METAL = "Fe 0 0 0\nCl 2.2 0 0\nCl -2.2 0 0"
+
+
+class _RealPaste:
+    """run_plugin with real RDKit, a host-like settings dict and scripted dialogs."""
+
+    def __init__(self, monkeypatch, text, prompts=(), settings=None, notice_ok=True):
+        chem = pytest.importorskip("rdkit.Chem")
+        all_chem = pytest.importorskip("rdkit.Chem.AllChem")
+        determine = pytest.importorskip("rdkit.Chem.rdDetermineBonds")
+        monkeypatch.setattr(PASTE_XYZ_MOD, "Chem", chem)
+        monkeypatch.setattr(PASTE_XYZ_MOD, "AllChem", all_chem)
+        monkeypatch.setattr(PASTE_XYZ_MOD, "rdDetermineBonds", determine)
+        self.chem = chem
+
+        monkeypatch.setattr(PASTE_XYZ_MOD, "QDialog", _FakeQDialog)
+        dialog = MagicMock()
+        dialog.exec.return_value = _FakeDialogCode.Accepted
+        dialog.get_data.return_value = text
+        monkeypatch.setattr(PASTE_XYZ_MOD, "PasteXYZDialog", lambda parent: dialog)
+        self.box = MagicMock()
+        self.box.information.return_value = (
+            self.box.StandardButton.Ok if notice_ok else self.box.StandardButton.Cancel
+        )
+        monkeypatch.setattr(PASTE_XYZ_MOD, "QMessageBox", self.box)
+        self.prompt = MagicMock(side_effect=list(prompts))
+        monkeypatch.setattr(PASTE_XYZ_MOD, "_prompt_charge", self.prompt)
+
+        self.mw = MagicMock()
+        self.mw.init_manager.settings = {
+            "skip_chemistry_checks": False,
+            "always_ask_charge": False,
+            **(settings or {}),
+        }
+        self.mw.io_manager.estimate_bonds_from_distances.side_effect = self._estimate
+        # Like the host: only the plugin's own namespaced keys are visible here.
+        self.ctx = MagicMock(current_molecule=None)
+        self.ctx.get_setting.side_effect = lambda key, default=None: default
+        self.ctx.get_main_window.return_value = self.mw
+        PASTE_XYZ_MOD.run_plugin(self.ctx)
+        self.box.critical.assert_not_called()
+
+    def _estimate(self, mol):
+        for i in range(1, mol.GetNumAtoms()):
+            mol.AddBond(0, i, self.chem.BondType.SINGLE)
+
+    @property
+    def mol(self):
+        return self.ctx.current_molecule
+
+
+class TestPasteWithRealRDKit:
+    def test_ion_asks_for_the_charge(self, monkeypatch):
+        """Regression: acetate was loaded as a neutral molecule with single bonds."""
+        paste = _RealPaste(monkeypatch, ACETATE, prompts=[(-1, True, False)])
+        paste.prompt.assert_called_once()
+        assert paste.mol.GetIntProp("_xyz_charge") == -1
+        assert paste.chem.GetFormalCharge(paste.mol) == -1
+        assert any(
+            b.GetBondType() == paste.chem.BondType.DOUBLE for b in paste.mol.GetBonds()
+        )
+
+    def test_wrong_charge_asks_again(self, monkeypatch):
+        paste = _RealPaste(
+            monkeypatch, ACETATE, prompts=[(1, True, False), (-1, True, False)]
+        )
+        assert paste.prompt.call_count == 2
+        assert paste.mol.GetIntProp("_xyz_charge") == -1
+
+    def test_neutral_molecule_is_not_asked(self, monkeypatch):
+        paste = _RealPaste(monkeypatch, WATER)
+        paste.prompt.assert_not_called()
+        assert paste.mol.GetIntProp("_xyz_charge") == 0
+
+    def test_always_ask_setting_of_the_app_is_used(self, monkeypatch):
+        paste = _RealPaste(
+            monkeypatch, WATER, prompts=[(0, True, False)],
+            settings={"always_ask_charge": True},
+        )
+        paste.prompt.assert_called_once()
+
+    def test_skip_checks_setting_of_the_app_is_used(self, monkeypatch):
+        paste = _RealPaste(monkeypatch, ACETATE, settings={"skip_chemistry_checks": True})
+        paste.prompt.assert_not_called()
+        assert paste.mol.HasProp("_xyz_skip_checks")
+        paste.mw.io_manager.estimate_bonds_from_distances.assert_called_once()
+
+    def test_metal_gets_a_notice_and_distance_bonds(self, monkeypatch):
+        paste = _RealPaste(monkeypatch, METAL)
+        paste.prompt.assert_not_called()  # no charge can work for Fe
+        assert "Fe" in paste.box.information.call_args.args[2]
+        assert paste.mol.GetNumBonds() == 2
+        assert "Fe" in paste.ctx.show_status_message.call_args.args[0]
+
+    def test_cancelling_the_metal_notice_keeps_the_canvas(self, monkeypatch):
+        paste = _RealPaste(monkeypatch, METAL, notice_ok=False)
+        paste.ctx.clear_canvas.assert_not_called()
+        assert paste.mol is None

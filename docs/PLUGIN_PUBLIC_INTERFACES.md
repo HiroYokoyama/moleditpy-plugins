@@ -223,7 +223,7 @@ loaded from an XYZ file:
 | `xyz_unique_id` | Atom | Row number in the loaded XYZ file. Its presence marks the molecule as XYZ-derived, and the "XYZ index" atom labels show it. | Paste XYZ sets it on each pasted atom. Atom Index Mapper renumbers it after reordering atoms. |
 | `xyz_original_symbol` | Atom | The label of an XYZ row that loaded as a dummy atom (atomic number 0), written back when the molecule is saved as XYZ | The ORCA, Gaussian and GAMESS Pro input loaders set it to the label read from an input file. Atom Index Mapper reads it for dummy atoms. |
 | `_xyz_charge` | Molecule | Charge chosen when the XYZ file was loaded, written into a saved XYZ | Paste XYZ and the ORCA, Gaussian and GAMESS Pro input loaders set it. Bond Editor reads it as the molecule's charge. |
-| `_xyz_skip_checks` | Molecule | Bond estimation and chemistry checks were skipped while loading; the host then marks the molecule XYZ-derived (`is_xyz_derived`) | Paste XYZ sets it when the user skips the checks for a pasted structure. |
+| `_xyz_skip_checks` | Molecule | Bond estimation and chemistry checks were skipped while loading; the host then marks the molecule XYZ-derived (`is_xyz_derived`) | Paste XYZ sets it when the checks are skipped for a pasted structure: by the user, by the app's setting, or for d- and f-block metals RDKit has no valence table for. |
 
 Up to MoleditPy 5.3.6, all the atom properties here except `_original_atom_id` were
 lost on undo/redo and in the project file, like `custom_symbol`. `_Name` (the RDKit

@@ -25,7 +25,7 @@ except ImportError:
     rdDetermineBonds = None
 
 PLUGIN_NAME = "Paste XYZ"
-PLUGIN_VERSION = "2026.10.19"
+PLUGIN_VERSION = "2026.12.23"
 PLUGIN_CATEGORY = "File"
 PLUGIN_SUPPORTED_MOLEDITPY_VERSION = ">=5.0.0, <6.0.0"
 PLUGIN_AUTHOR = "HiroYokoyama"
@@ -86,25 +86,30 @@ def _build_rwmol(atoms_data: list) -> "Chem.RWMol":
     return mol
 
 
-def _apply_bonds(rwmol: "Chem.RWMol", charge: int, mw) -> "Chem.Mol":
-    """Try rdDetermineBonds; fall back to distance-based estimation."""
-    try:
-        if rdDetermineBonds is None:
-            raise ImportError("RDKit bond determination is unavailable.")
-        candidate = Chem.RWMol(rwmol)
-        rdDetermineBonds.DetermineBonds(candidate, charge=charge)
-        result = candidate.GetMol()
-        result.SetIntProp("_xyz_charge", int(charge))
-        return result
-    except (ImportError, RuntimeError, AttributeError, TypeError, ValueError):
-        pass
+def _elements_without_valence(mol) -> list:
+    """Symbols of the d- and f-block metals RDKit has no valence table for.
 
-    if hasattr(mw, "io_manager") and hasattr(mw.io_manager, "estimate_bonds_from_distances"):
-        try:
-            mw.io_manager.estimate_bonds_from_distances(rwmol)
-        except Exception as exc:
-            logging.warning("[paste_xyz] estimate_bonds_from_distances: %s", exc)
-    result = rwmol.GetMol()
+    DetermineBonds fails for them at every charge, so asking for one is no use.
+    """
+    periodic_table = Chem.GetPeriodicTable()
+    return sorted(
+        {
+            atom.GetSymbol()
+            for atom in mol.GetAtoms()
+            if list(periodic_table.GetValenceList(atom.GetAtomicNum())) == [-1]
+        }
+    )
+
+
+def _apply_bonds(rwmol: "Chem.RWMol", charge: int) -> "Chem.Mol":
+    """Assign bonds with rdDetermineBonds; raises when *charge* does not fit.
+
+    The error must reach the caller: it is what opens the charge prompt. Falling
+    back to distance-based single bonds here loaded ions as neutral molecules.
+    """
+    candidate = Chem.RWMol(rwmol)
+    rdDetermineBonds.DetermineBonds(candidate, charge=charge)
+    result = candidate.GetMol()
     result.SetIntProp("_xyz_charge", int(charge))
     return result
 
@@ -204,13 +209,25 @@ class PasteXYZDialog(QDialog):
 # Plugin action
 # ---------------------------------------------------------------------------
 
+def _host_setting(context, mw, key):
+    """Read one of the app's own XYZ settings (Settings > Other).
+
+    context.get_setting() only sees "plugin.Paste XYZ.<key>", which the app
+    never writes, so it is just the fallback.
+    """
+    settings = getattr(getattr(mw, "init_manager", None), "settings", None)
+    if isinstance(settings, dict) and key in settings:
+        return bool(settings[key])
+    return context.get_setting(key, False)
+
+
 def _resolve_mol_with_charge(rwmol, context, mw) -> "Chem.Mol | None":
     """Run bond determination, prompting for charge when needed."""
-    always_ask = context.get_setting("always_ask_charge", False)
+    always_ask = _host_setting(context, mw, "always_ask_charge")
 
     if not always_ask:
         try:
-            return _apply_bonds(rwmol, 0, mw)
+            return _apply_bonds(rwmol, 0)
         except Exception:
             pass
 
@@ -228,7 +245,7 @@ def _resolve_mol_with_charge(rwmol, context, mw) -> "Chem.Mol | None":
             result.SetIntProp("_xyz_skip_checks", 1)
             return result
         try:
-            return _apply_bonds(rwmol, charge, mw)
+            return _apply_bonds(rwmol, charge)
         except Exception:
             context.show_status_message("Bond determination failed for that charge — try again.", 3000)
 
@@ -259,7 +276,27 @@ def run_plugin(context) -> None:
 
         rwmol = _build_rwmol(atoms_data)
 
-        skip_checks = context.get_setting("skip_chemistry_checks", False)
+        skip_checks = _host_setting(context, mw, "skip_chemistry_checks")
+        note = ""
+        if not skip_checks and rdDetermineBonds is None:
+            skip_checks = True
+            note = " Bonds estimated from distances: RDKit bond determination is unavailable."
+        if not skip_checks:
+            metals = ", ".join(_elements_without_valence(rwmol))
+            if metals:
+                # Same notice as File > Open.
+                answer = QMessageBox.information(
+                    mw,
+                    "Paste XYZ",
+                    f"RDKit cannot assign bond orders to {metals}, so bonds will be "
+                    "estimated from interatomic distances.",
+                    QMessageBox.StandardButton.Ok | QMessageBox.StandardButton.Cancel,
+                    QMessageBox.StandardButton.Ok,
+                )
+                if answer != QMessageBox.StandardButton.Ok:
+                    return
+                skip_checks = True
+                note = f" Bonds estimated from distances: RDKit has no bond orders for {metals}."
         if skip_checks:
             if hasattr(mw, "io_manager") and hasattr(mw.io_manager, "estimate_bonds_from_distances"):
                 try:
@@ -283,7 +320,7 @@ def run_plugin(context) -> None:
         context.refresh_ui()
         context.enter_3d_mode()
         context.reset_3d_camera()
-        context.show_status_message(f"Pasted {len(atoms_data)} atoms from clipboard.")
+        context.show_status_message(f"Pasted {len(atoms_data)} atoms from clipboard.{note}")
 
     except Exception as exc:
         logging.exception("Paste XYZ: failed to parse or load: %s", exc)

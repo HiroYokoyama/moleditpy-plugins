@@ -739,6 +739,99 @@ class TestShowReport:
         assert _DummyDialog.last_instance is not None
 
 
+# ===========================================================================
+# The numbers and the picture describe the same compound
+# ===========================================================================
+
+
+def _report_for(monkeypatch, drawing, mol_3d, atoms=None):
+    """Run show_report() with a 2D drawing and a 3D molecule; return the dialog."""
+    data = SimpleNamespace(
+        atoms=atoms if atoms is not None else ({0: {}} if drawing else {}),
+        to_rdkit_mol=lambda: drawing,
+    )
+    mw = QWidget()
+    mw.state_manager = SimpleNamespace(data=data)
+    mw.scene = _FakeScene(bounding_rect=QRectF(0, 0, 50, 40))
+    ctx = MagicMock()
+    ctx.get_main_window.return_value = mw
+    ctx.current_molecule = mol_3d
+    shown = []
+    monkeypatch.setattr(
+        _compound_real.ReportDialog, "exec", lambda self: shown.append(self)
+    )
+    _compound_real.show_report(ctx)
+    return shown[0], mw
+
+
+def _with_3d(smiles):
+    from rdkit import Chem
+
+    mol = Chem.AddHs(Chem.MolFromSmiles(smiles))
+    AllChem.EmbedMolecule(mol, randomSeed=1)
+    return mol
+
+
+def _labels(dlg):
+    from PySide6.QtWidgets import QLabel
+
+    return [label.text() for label in dlg.findChildren(QLabel)]
+
+
+@requires_real_chem
+class TestReportFollowsTheDrawing:
+    def test_edited_drawing_wins_over_the_old_3d_molecule(self, qapp, monkeypatch):
+        from rdkit import Chem
+
+        # Ethylbenzene was converted to 3D, then an H was changed to Br in 2D.
+        drawing = Chem.MolFromSmiles("BrCCc1ccccc1")
+        d, mw = _report_for(monkeypatch, drawing, _with_3d("CCc1ccccc1"))
+        try:
+            text = d.preview.toPlainText()
+            assert "C8H9Br" in text
+            assert f"{Descriptors.ExactMolWt(drawing):.4f}" in text
+            assert any("describes the 2D drawing" in label for label in _labels(d))
+        finally:
+            d.destroy()
+            mw.deleteLater()
+
+    @pytest.mark.parametrize(
+        "drawing", ["CCc1ccccc1", "C[C@H](N)C(=O)O", "CC(=N)c1ccccc1", "C[N+](=O)[O-]"]
+    )
+    def test_unchanged_drawing_shows_no_note(self, qapp, monkeypatch, drawing):
+        from rdkit import Chem
+
+        d, mw = _report_for(
+            monkeypatch, Chem.MolFromSmiles(drawing), _with_3d(drawing)
+        )
+        try:
+            assert _labels(d) == []
+        finally:
+            d.destroy()
+            mw.deleteLater()
+
+    def test_molecule_without_a_drawing_uses_the_3d_structure(self, qapp, monkeypatch):
+        d, mw = _report_for(monkeypatch, None, _with_3d("CCO"))
+        try:
+            assert "C2H6O" in d.preview.toPlainText()
+            assert _labels(d) == []
+        finally:
+            d.destroy()
+            mw.deleteLater()
+
+    def test_unreadable_drawing_is_not_shown_with_the_3d_numbers(
+        self, qapp, monkeypatch
+    ):
+        # to_rdkit_mol() returns None for a drawing with a wrong valence.
+        d, mw = _report_for(monkeypatch, None, _with_3d("CCO"), atoms={0: {}})
+        try:
+            assert "C2H6O" in d.preview.toPlainText()
+            assert d.last_img[1:] == (400, 300)  # RDKit picture, not the scene
+            assert any("could not be read" in label for label in _labels(d))
+        finally:
+            d.destroy()
+            mw.deleteLater()
+
 
 @requires_real_chem
 def test_charged_report_uses_charge_correct_mz(qapp):

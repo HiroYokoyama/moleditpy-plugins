@@ -7,7 +7,7 @@ import logging
 
 # --- Plugin Basic Information ---
 PLUGIN_NAME = "Paste from ChemDraw"
-PLUGIN_VERSION = "2026.10.19"
+PLUGIN_VERSION = "2026.12.23"
 PLUGIN_SUPPORTED_MOLEDITPY_VERSION = ">=5.0.0, <6.0.0"
 PLUGIN_AUTHOR = "HiroYokoyama"
 PLUGIN_DESCRIPTION = "Paste chemical structures from ChemDraw clipboard data. Developed on ChemDraw version 25.5."
@@ -232,6 +232,25 @@ def _bond_stereo(bond):
     return 0
 
 
+def _property_line(tokens):
+    """
+    Rebuild an "M  CHG" / "M  ISO" / "M  RAD" line from its tokens.
+
+    A molfile reads these by column (count 3 wide, each number 4 wide). Joined
+    with two spaces, the numbers after the first pair slide into the wrong
+    columns and RDKit takes, for example, a nitro O(-1) as O(+1).
+    """
+    if len(tokens) > 2 and tokens[1] in ("CHG", "ISO", "RAD"):
+        try:
+            count = int(tokens[2])
+            values = [int(token) for token in tokens[3 : 3 + 2 * count]]
+        except ValueError:
+            values = []
+        if values and len(values) == 2 * count:
+            return f"M  {tokens[1]}{count:3d}" + "".join(f" {v:3d}" for v in values)
+    return "  ".join(tokens)
+
+
 def reconstruct_from_flat_text(text):
     """
     ChemDraw clipboard text sometimes lacks newlines and has phantom tokens.
@@ -362,7 +381,7 @@ def reconstruct_from_flat_text(text):
                     current_idx += 1
 
                 # Reconstruct this M line
-                m_lines.append("  ".join(line_tokens))
+                m_lines.append(_property_line(line_tokens))
             else:
                 current_idx += 1
 

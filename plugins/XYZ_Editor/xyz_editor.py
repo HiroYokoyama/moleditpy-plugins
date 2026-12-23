@@ -31,7 +31,7 @@ import math
 
 
 PLUGIN_NAME = "XYZ Editor"
-PLUGIN_VERSION = "2026.12.10"
+PLUGIN_VERSION = "2026.12.23"
 PLUGIN_SUPPORTED_MOLEDITPY_VERSION = ">=5.0.0, <6.0.0"
 PLUGIN_AUTHOR = "HiroYokoyama"
 PLUGIN_DESCRIPTION = "A table-based editor for atom coordinates and symbols, supporting ghost atoms, adding and deleting atoms."
@@ -96,6 +96,23 @@ def reopen_hydrogen_valence(rw, scope):
     return changed
 
 
+def kekulized_copy(mol):
+    """A copy of `mol` with alternating single/double bonds, or `mol` if RDKit cannot.
+
+    Edits start from this form. In the aromatic form, breaking one ring makes
+    RDKit refuse the molecule, and the only way out is to drop the aromatic
+    bonds of every ring; valences are wrong there too (an aromatic N-H counts
+    as 1.5 + 1.5 + 1 = 4). Sanitizing marks the intact rings aromatic again.
+    """
+    rw = Chem.RWMol(mol)
+    try:
+        Chem.Kekulize(rw, clearAromaticFlags=True)
+    except (RuntimeError, AttributeError, ValueError) as _e:
+        logging.warning("[%s] kekulize failed: %s", PLUGIN_NAME, _e)
+        return mol
+    return rw
+
+
 def sanitize_or_clear_aromaticity(rw):
     """Sanitize, retrying once with aromatic flags dropped if the first pass fails.
 
@@ -103,10 +120,12 @@ def sanitize_or_clear_aromaticity(rw):
     longer in one. UpdatePropertyCache does not clear those flags, so the
     molecule commits looking valid and only blows up later, in MolToMolBlock or
     MMFF atom typing, far from the edit that caused it.
+
+    Returns False if the first pass failed, so the caller can tell the user.
     """
     try:
         Chem.SanitizeMol(rw)
-        return
+        return True
     except (RuntimeError, AttributeError, ValueError) as _e:
         logging.warning(
             "[%s] sanitize failed, clearing aromaticity: %s", PLUGIN_NAME, _e
@@ -126,6 +145,11 @@ def sanitize_or_clear_aromaticity(rw):
             Chem.GetSSSR(rw)
         except (RuntimeError, AttributeError, ValueError) as _e2:
             logging.warning("[%s] property cache fallback: %s", PLUGIN_NAME, _e2)
+    return False
+
+
+# Added to the status message when sanitize_or_clear_aromaticity had to fall back.
+_CHECK_BONDING = " RDKit does not accept the bonding: check bonds and hydrogens."
 
 
 class _ClickFilter(QObject):
@@ -755,6 +779,7 @@ class XYZEditorWindow(QWidget):
         dx, dy, dz = (spin.value() for spin in self.dup_offset)
 
         try:
+            mol = kekulized_copy(mol)
             rw = Chem.RWMol(mol)
             src_conf = mol.GetConformer()
             mapping = {}
@@ -782,7 +807,7 @@ class XYZEditorWindow(QWidget):
                 if b in mapping and e in mapping:
                     rw.AddBond(mapping[b], mapping[e], bond.GetBondType())
 
-            sanitize_or_clear_aromaticity(rw)
+            clean = sanitize_or_clear_aromaticity(rw)
 
             self.context.current_molecule = rw.GetMol()
             self.context.push_undo_checkpoint()
@@ -802,7 +827,9 @@ class XYZEditorWindow(QWidget):
                 self._select_rows(new_rows, False, min(new_rows))
                 self.highlight_selected_atoms()
 
-            self.context.show_status_message(f"Duplicated {len(mapping)} atom(s).")
+            self.context.show_status_message(
+                f"Duplicated {len(mapping)} atom(s)." + ("" if clean else _CHECK_BONDING)
+            )
         except Exception as e:
             QMessageBox.critical(self, "Error", f"Failed to duplicate: {str(e)}")
 
@@ -855,7 +882,7 @@ class XYZEditorWindow(QWidget):
         scope = sel if sel else set(range(mol.GetNumAtoms()))
 
         try:
-            rw = Chem.RWMol(mol)
+            rw = Chem.RWMol(kekulized_copy(mol))
             rw.UpdatePropertyCache(strict=False)
 
             removed = sorted(
@@ -873,7 +900,7 @@ class XYZEditorWindow(QWidget):
                 }
 
             reopen_hydrogen_valence(rw, scope)
-            sanitize_or_clear_aromaticity(rw)
+            clean = sanitize_or_clear_aromaticity(rw)
 
             kwargs = {"addCoords": True}
             if sel:
@@ -898,6 +925,7 @@ class XYZEditorWindow(QWidget):
             self.load_molecule()
             self.context.show_status_message(
                 f"Hydrogens adjusted: +{max(added, 0)}, -{len(removed)}."
+                + ("" if clean else _CHECK_BONDING)
             )
         except Exception as e:
             QMessageBox.critical(self, "Error", f"Failed to adjust hydrogens: {str(e)}")
@@ -1053,6 +1081,7 @@ class XYZEditorWindow(QWidget):
         new_rw_mol = Chem.RWMol()
         if mol:
             _copy_properties(mol, new_rw_mol)
+            mol = kekulized_copy(mol)
         # Store coords to set AFTER adding all atoms (requires sizing conformer)
         atom_coords = []
 
@@ -1176,7 +1205,7 @@ class XYZEditorWindow(QWidget):
 
             # Commit changes
             # self.mw.edit_actions_manager.push_undo_state()  # MOVED TO START
-            sanitize_or_clear_aromaticity(new_rw_mol)
+            clean = sanitize_or_clear_aromaticity(new_rw_mol)
             self.context.current_molecule = new_rw_mol.GetMol()
             self.context.push_undo_checkpoint()
             self.last_seen_signature = self.get_mol_signature(
@@ -1193,7 +1222,9 @@ class XYZEditorWindow(QWidget):
             # Reload table to get clean indices and ensure properties stuck
             self.load_molecule()
 
-            self.context.show_status_message("XYZ changes applied.")
+            self.context.show_status_message(
+                "XYZ changes applied." + ("" if clean else _CHECK_BONDING)
+            )
 
         except Exception as e:
             QMessageBox.critical(self, "Error", f"Failed to apply changes: {str(e)}")

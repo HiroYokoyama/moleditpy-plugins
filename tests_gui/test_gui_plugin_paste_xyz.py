@@ -12,7 +12,6 @@ stack is required.
 from __future__ import annotations
 
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
@@ -134,32 +133,17 @@ class TestBuildRwmol:
 
 class TestApplyBonds:
     def test_success_path_sets_charge(self, qapp):
-        rwmol = MagicMock()
-        mw = MagicMock()
-        result = _paste_xyz._apply_bonds(rwmol, 1, mw)
+        result = _paste_xyz._apply_bonds(MagicMock(), 1)
         result.SetIntProp.assert_called_once_with("_xyz_charge", 1)
 
-    def test_fallback_when_determine_bonds_raises(self, qapp, monkeypatch):
-        patch_mock_attr(monkeypatch, _paste_xyz, "Chem", "RWMol", MagicMock(side_effect=RuntimeError("boom")))
-        rwmol = MagicMock()
-        mw = MagicMock()
-        result = _paste_xyz._apply_bonds(rwmol, -1, mw)
-        mw.io_manager.estimate_bonds_from_distances.assert_called_once_with(rwmol)
-        result.SetIntProp.assert_called_once_with("_xyz_charge", -1)
-
-    def test_fallback_without_io_manager(self, qapp, monkeypatch):
-        patch_mock_attr(monkeypatch, _paste_xyz, "Chem", "RWMol", MagicMock(side_effect=RuntimeError("boom")))
-        rwmol = MagicMock()
-        result = _paste_xyz._apply_bonds(rwmol, 2, SimpleNamespace())
-        result.SetIntProp.assert_called_once_with("_xyz_charge", 2)
-
-    def test_fallback_estimator_exception_swallowed(self, qapp, monkeypatch):
-        patch_mock_attr(monkeypatch, _paste_xyz, "Chem", "RWMol", MagicMock(side_effect=RuntimeError("boom")))
-        rwmol = MagicMock()
-        mw = MagicMock()
-        mw.io_manager.estimate_bonds_from_distances.side_effect = ValueError("bad geom")
-        result = _paste_xyz._apply_bonds(rwmol, 0, mw)  # must not raise
-        result.SetIntProp.assert_called_once_with("_xyz_charge", 0)
+    def test_failure_reaches_the_caller(self, qapp, monkeypatch):
+        """The charge prompt opens on this error, so it must not be swallowed."""
+        patch_mock_attr(
+            monkeypatch, _paste_xyz, "rdDetermineBonds", "DetermineBonds",
+            MagicMock(side_effect=ValueError("boom")),
+        )
+        with pytest.raises(ValueError):
+            _paste_xyz._apply_bonds(MagicMock(), -1)
 
 
 # ===========================================================================
@@ -246,9 +230,10 @@ class TestResolveMolWithCharge:
     def test_retry_after_failed_charge_then_success(self, qapp, patch_exec, monkeypatch):
         ctx = MagicMock()
         ctx.get_setting.return_value = True
-        patch_mock_attr(monkeypatch, _paste_xyz, "Chem", "RWMol", MagicMock(side_effect=RuntimeError("bad")))
-        rwmol = MagicMock()
-        rwmol.GetMol.side_effect = [RuntimeError("boom"), MagicMock()]
+        patch_mock_attr(
+            monkeypatch, _paste_xyz, "rdDetermineBonds", "DetermineBonds",
+            MagicMock(side_effect=[ValueError("boom"), None]),
+        )
 
         def script(dialog):
             dialog.findChild(QLineEdit).setText("1")
@@ -256,9 +241,26 @@ class TestResolveMolWithCharge:
 
         patch_exec(script)
         patch_exec(script)
-        result = _paste_xyz._resolve_mol_with_charge(rwmol, ctx, _real_mw())
+        result = _paste_xyz._resolve_mol_with_charge(MagicMock(), ctx, _real_mw())
         ctx.show_status_message.assert_called_once()
         assert result is not None
+
+    def test_failed_neutral_try_opens_the_prompt(self, qapp, patch_exec, monkeypatch):
+        """Regression: with default settings an ion never reached the prompt."""
+        ctx = MagicMock()
+        ctx.get_setting.return_value = False
+        patch_mock_attr(
+            monkeypatch, _paste_xyz, "rdDetermineBonds", "DetermineBonds",
+            MagicMock(side_effect=[ValueError("charge 0 does not fit"), None]),
+        )
+
+        def script(dialog):
+            dialog.findChild(QLineEdit).setText("-1")
+            dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Ok).click()
+
+        patch_exec(script)
+        result = _paste_xyz._resolve_mol_with_charge(MagicMock(), ctx, _real_mw())
+        result.SetIntProp.assert_called_with("_xyz_charge", -1)
 
 
 # ===========================================================================

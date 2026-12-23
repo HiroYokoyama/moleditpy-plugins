@@ -23,7 +23,7 @@ from functools import partial
 
 
 PLUGIN_NAME = "Bond Editor"
-PLUGIN_VERSION = "2026.12.10"
+PLUGIN_VERSION = "2026.12.23"
 PLUGIN_SUPPORTED_MOLEDITPY_VERSION = ">=5.0.0, <6.0.0"
 PLUGIN_AUTHOR = "HiroYokoyama"
 PLUGIN_DESCRIPTION = (
@@ -74,6 +74,22 @@ def _has_aromatic_bonds(mol):
         or (hasattr(b, "GetIsAromatic") and b.GetIsAromatic())
         for b in mol.GetBonds()
     )
+
+
+def kekulized_copy(mol):
+    """A copy of `mol` with alternating single/double bonds, or `mol` if RDKit cannot.
+
+    Valences have to be counted in this form: with aromatic bonds the N of
+    pyrrole or indole counts as 1.5 + 1.5 + 1 = 4, one too many, and it would
+    lose its H. Sanitizing marks the rings aromatic again.
+    """
+    rw = Chem.RWMol(mol)
+    try:
+        Chem.Kekulize(rw, clearAromaticFlags=True)
+    except (RuntimeError, AttributeError, ValueError) as _e:
+        logging.warning("[%s] kekulize failed: %s", PLUGIN_NAME, _e)
+        return mol
+    return rw
 
 
 def sanitize_or_clear_aromaticity(rw):
@@ -835,7 +851,7 @@ class BondEditorWindow(QWidget):
             return
 
         try:
-            rw = Chem.RWMol(mol)
+            rw = Chem.RWMol(kekulized_copy(mol))
             rw.UpdatePropertyCache(strict=False)
 
             scope = range(rw.GetNumAtoms())

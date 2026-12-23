@@ -1309,6 +1309,44 @@ class TestUpdateVisualization:
         ctx.draw_molecule_3d.assert_called_once_with(None)
         w.destroy()
 
+    def _host_like_ctx(self, mol):
+        """A context that, like the host, forgets its molecule when None is drawn."""
+        ctx = _ctx_no_mol()
+        ctx.current_molecule = mol
+
+        def draw(drawn):
+            if drawn is None:
+                ctx.current_molecule = None
+
+        ctx.draw_molecule_3d.side_effect = draw
+        return ctx
+
+    def test_opening_window_keeps_main_window_molecule(self, qapp):
+        mol = _fake_entry_mol("imported")
+        ctx = self._host_like_ctx(mol)
+        w = _comparator.MoleculeComparator(context=ctx)
+        assert ctx.current_molecule is mol
+        ctx.draw_molecule_3d.assert_called_with(mol)
+        w.add_current_molecule()
+        assert [m["name"] for m in w.molecules] == ["imported"]
+        w.destroy()
+
+    def test_removing_last_entry_shows_main_window_molecule(self, qapp):
+        mol = _fake_entry_mol("imported")
+        ctx = self._host_like_ctx(mol)
+        w = _comparator.MoleculeComparator(context=ctx)
+        w.mw = MagicMock()
+        w.mw.view_3d_manager._plugin_color_overrides = {0: "#ff0000"}
+        _add_mols(w, 1)
+        w.mol_list.setCurrentRow(0)
+        w.remove_molecule()
+        assert w.molecules == []
+        assert ctx.current_molecule is mol
+        assert ctx.draw_molecule_3d.call_args.args == (mol,)
+        # The overlay's colors must not stay on the user's molecule.
+        assert w.mw.view_3d_manager._plugin_color_overrides == {}
+        w.destroy()
+
     def test_controller_path_applies_colors_by_scope(self, qapp, monkeypatch):
         _patch_chem_combine(monkeypatch)
         w, ctx = _make_comp()
@@ -1336,13 +1374,13 @@ class TestUpdateVisualization:
         w.update_visualization()
         # Carbon-only entry colors only the carbon (global idx 0); All-Atoms
         # entry colors its single oxygen atom (global idx 2).
-        calls = [c.args for c in controller.set_atom_color.call_args_list]
-        assert (0, "#ff0000") in calls
-        assert (2, "#00ff00") in calls
-        assert len(calls) == 2
+        # They go in one call, because every call redraws the 3D view.
+        controller.set_atom_colors.assert_called_once_with(
+            {0: "#ff0000", 2: "#00ff00"}
+        )
         w.destroy()
 
-    def test_controller_set_atom_color_exception_is_silenced(self, qapp, monkeypatch):
+    def test_controller_set_atom_colors_exception_is_silenced(self, qapp, monkeypatch):
         _patch_chem_combine(monkeypatch)
         w, ctx = _make_comp()
         w.update_visualization = (
@@ -1358,7 +1396,7 @@ class TestUpdateVisualization:
             }
         ]
         controller = MagicMock()
-        controller.set_atom_color.side_effect = RuntimeError("no atom")
+        controller.set_atom_colors.side_effect = RuntimeError("no atom")
         ctx.get_3d_controller.return_value = controller
         w.update_visualization()  # must not raise
         w.destroy()

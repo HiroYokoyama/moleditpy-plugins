@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from conftest import load_plugin, mock_optional_imports
 
 PLUGINS_DIR = Path(__file__).resolve().parents[1] / "plugins"
@@ -390,3 +392,49 @@ class TestChemDrawReconstructEdgeCases:
         tokens = ["0.0", "0.0", "0.0", "C"] + ["0"] * 12 + ["GARBAGE", "TOKENS"]
         _, block = _reconstruct(_flat(1, 0, tokens))
         assert block.splitlines()[-1] == "M  END"
+
+
+# ---------------------------------------------------------------------------
+# Charge / isotope / radical lines are column-based: parse them with real RDKit
+# ---------------------------------------------------------------------------
+
+
+class TestPropertyLinesRealRDKit:
+    @staticmethod
+    def _paste_flat(smiles):
+        """Molblock of *smiles* without line breaks, read back by the plugin."""
+        chem = pytest.importorskip("rdkit.Chem")
+        with mock_optional_imports():
+            mod = load_plugin(CHEMDRAW_PATH)
+        mod.Chem = chem
+        block = chem.MolToMolBlock(chem.MolFromSmiles(smiles), kekulize=True)
+        mol = mod.reconstruct_from_flat_text(" ".join(block.split()))
+        assert mol is not None
+        return chem, mol
+
+    @pytest.mark.parametrize(
+        "smiles",
+        [
+            "c1ccccc1[N+](=O)[O-]",
+            "[O-][N+](=O)c1cc([N+](=O)[O-])cc([N+](=O)[O-])c1",
+            "C[N+](C)(C)CCCCCCCCCCCC(=O)[O-]",
+        ],
+    )
+    def test_every_charge_stays_on_its_atom(self, smiles):
+        """Regression: nitrobenzene was read as N(+1) O(+1), total charge +2."""
+        chem, mol = self._paste_flat(smiles)
+        expected = chem.MolFromSmiles(smiles)
+        assert [a.GetFormalCharge() for a in mol.GetAtoms()] == [
+            a.GetFormalCharge() for a in expected.GetAtoms()
+        ]
+        assert chem.GetFormalCharge(mol) == 0
+
+    def test_isotopes_and_radicals_stay_on_their_atoms(self):
+        chem, mol = self._paste_flat("[13CH3]C[15NH2]")
+        assert [a.GetIsotope() for a in mol.GetAtoms()] == [13, 0, 15]
+        chem, mol = self._paste_flat("[CH2]CC[CH2]")
+        assert [a.GetNumRadicalElectrons() for a in mol.GetAtoms()] == [1, 0, 0, 1]
+
+    def test_unreadable_property_line_is_left_as_it_is(self):
+        assert _chemdraw._property_line(["M", "CHG", "1", "x", "1"]) == "M  CHG  1  x  1"
+        assert _chemdraw._property_line(["M", "ALS", "1"]) == "M  ALS  1"

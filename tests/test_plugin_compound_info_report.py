@@ -357,3 +357,17 @@ def test_density_number_retains_unit(monkeypatch):
     payload = _pugview_payload([{"TOCHeading": "Density", "Information": [{"Value": {"Number": [0.879], "Unit": "g/cm3"}}]}])
     monkeypatch.setattr(COMPOUND_MOD.urllib.request, "urlopen", lambda *args, **kwargs: _FakeResponse(payload))
     assert COMPOUND_MOD.PubChemFetcher.fetch_experimental_properties(241)[0] == "0.879 g/cm3"
+
+
+def test_report_uses_the_2d_drawing_before_the_3d_molecule(monkeypatch):
+    drawing, mol_3d, chem = MagicMock(), MagicMock(), MagicMock()
+    main_window = MagicMock()
+    main_window.state_manager.data.to_rdkit_mol.return_value = drawing
+    ctx = make_context()
+    ctx.get_main_window.return_value = main_window
+    ctx.current_molecule = mol_3d
+    monkeypatch.setattr(COMPOUND_MOD, "Chem", chem)
+    monkeypatch.setattr(COMPOUND_MOD, "ReportDialog", MagicMock())
+    COMPOUND_MOD.show_report(ctx)
+    # The last copy made is the molecule of the report.
+    assert chem.Mol.call_args.args == (drawing,)
