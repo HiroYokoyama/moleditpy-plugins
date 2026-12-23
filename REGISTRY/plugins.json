@@ -2356,7 +2356,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "Quantum ESPRESSO Input Generator",
-    "version": "0.18.0",
+    "version": "0.19.0",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_quantum_espresso_input_generator",
@@ -2370,9 +2370,9 @@
       "pyvista",
       "rdkit"
     ],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_quantum_espresso_input_generator/releases/download/v0.18.0/qe_input_generator_0.18.0.zip",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_quantum_espresso_input_generator/releases/download/v0.19.0/qe_input_generator_0.19.0.zip",
     "lastUpdated": "2026-12-23",
-    "sha256": "f1ed3add459055fcca4b07fb43b2c3ed5e9c50e3dc69d2402aa2d4aa4c3acb97",
+    "sha256": "6f3e1a1a820c7d9a8c7558241d4f9c2be21b139d74fc4616902d117f963b4d38",
     "firstAppeared": "2026-08-05",
     "supported_python_version": ">=3.9",
     "supported_os": [
