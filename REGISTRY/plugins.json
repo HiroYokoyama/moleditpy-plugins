@@ -3544,7 +3544,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "OpenMolcas Input Generator",
-    "version": "0.1.2",
+    "version": "0.1.3",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_openmolcas_input_generator",
@@ -3557,9 +3557,9 @@
       "rdkit",
       "PySide6-Essentials"
     ],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_openmolcas_input_generator/releases/download/v0.1.2/openmolcas_input_generator_0.1.2.zip",
-    "lastUpdated": "2026-12-16",
-    "sha256": "f788e59f047c6f56e044cfacfa5b200ea3c9501ace5323e9f3623cb1d77d9792",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_openmolcas_input_generator/releases/download/v0.1.3/openmolcas_input_generator_0.1.3.zip",
+    "lastUpdated": "2026-12-23",
+    "sha256": "e518d3dbc3f0a85b8e23454157bafe033172df9f2f23d2bbf6831e5531ac2aa3",
     "firstAppeared": "2026-11-28",
     "supported_python_version": ">=3.9",
     "supported_os": [
