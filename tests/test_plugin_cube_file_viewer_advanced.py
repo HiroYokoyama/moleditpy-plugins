@@ -471,6 +471,7 @@ def _widget_self(**overrides):
     fake.combo_style = FakeCombo("Surface")
     fake.check_smooth = FakeCheck(False)
     fake.opacity_label = FakeLabel()
+    fake.iso_note = FakeLabel()
     fake.iso_actor_p = None
     fake.iso_actor_n = None
     fake.iso_actor_p_sil = None

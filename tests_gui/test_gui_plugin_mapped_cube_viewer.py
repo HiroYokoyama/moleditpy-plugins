@@ -9,6 +9,7 @@ Chemistry libs (pyvista, numpy, rdkit, …) are mocked; real PySide6 is used.
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
@@ -572,7 +573,11 @@ def _fake_meta_grid(name):
     grid = MagicMock()
     grid.point_data.get.return_value = _Vals([0.05, 0.5, 1.0])
     grid.contour.return_value = _FakeContour(1, sample_result=_FakeMapped([1.0, 2.0]))
-    meta = {"atoms": [(6, (0.0, 0.0, 0.0))]}
+    meta = {
+        "atoms": [(6, (0.0, 0.0, 0.0))],
+        "datasets": SimpleNamespace(shape=(8, 1)),
+        "dataset_ids": [],
+    }
     return meta, grid
 
 
@@ -588,6 +593,8 @@ class TestRunPlugin:
             return _fake_meta_grid(f)
 
         monkeypatch.setattr(_mapped, "read_cube", _fake_read_cube)
+        # numpy is a mock here; the comparison is tested with real arrays.
+        monkeypatch.setattr(_mapped, "same_atoms", lambda first, second: True)
 
     def _ctx(self, mw, old_dock=None):
         ctx = MagicMock()

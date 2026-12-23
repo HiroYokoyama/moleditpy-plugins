@@ -17,6 +17,7 @@ isosurfaces, which matters when the files come from different jobs.
 from itertools import islice
 import logging
 import os
+import re
 
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -113,19 +114,46 @@ def describe_cube(meta):
     return f"{nx}×{ny}×{nz} grid, {n_atoms} atoms, {units}"
 
 
+# 215 points per side; the file size limit bounds the memory for several data sets.
+MAX_GRID_POINTS = 10_000_000
+
+
+def dataset_label(meta, index):
+    """Name of one data set, e.g. "data set 1 of 4 (MO 21)"."""
+    text = f"data set {index + 1} of {meta['datasets'].shape[1]}"
+    identifiers = meta["dataset_ids"]
+    return f"{text} (MO {identifiers[index]})" if identifiers else text
+
+
+def dataset_values(meta, index):
+    """One data set in the point order of the grid (X fastest)."""
+    volume = meta["datasets"][:, index].reshape(meta["dims"], order="C")
+    return volume.flatten(order="F")
+
+
 def parse_cube(filename):
     """Parse Cube records using the PySCF Calculator's strict parser logic.
 
     Kept self-contained because each viewer is installed independently.
     """
     def number(token):
-        return float(token.replace("D", "E").replace("d", "e"))
+        token = token.replace("D", "E").replace("d", "e")
+        try:
+            return float(token)
+        except ValueError:
+            # Fortran drops the E when the exponent has three digits.
+            short = re.fullmatch(r"([+-]?\d*\.\d*)([+-]\d{3})", token)
+            if short is None:
+                raise
+            return float(f"{short.group(1)}E{short.group(2)}")
     if not filename or not os.path.exists(filename):
         raise FileNotFoundError(f"File not found: {filename}")
     if os.path.getsize(filename) > 256 * 1024 * 1024:
         raise ValueError("Cube file exceeds the 256 MiB loading limit.")
 
-    with open(filename, "r", encoding="utf-8", errors="strict") as f:
+    # Only the two free-text title lines may hold undecodable bytes; a damaged
+    # number still fails to parse below.
+    with open(filename, "r", encoding="utf-8", errors="replace") as f:
         lines = f.readlines()
 
     if len(lines) < 6:
@@ -157,8 +185,8 @@ def parse_cube(filename):
             raise ValueError("Cube header contains nonfinite coordinates.")
         if np.linalg.matrix_rank(np.array([x_vec_raw, y_vec_raw, z_vec_raw])) != 3:
             raise ValueError("Cube axis vectors must span three dimensions.")
-        if min(nx, ny, nz) == 0 or nx * ny * nz > 2_000_000:
-            raise ValueError("Cube grid must contain 1 to 2,000,000 points.")
+        if min(nx, ny, nz) == 0 or nx * ny * nz > MAX_GRID_POINTS:
+            raise ValueError(f"Cube grid must contain 1 to {MAX_GRID_POINTS:,} points.")
 
     except (ValueError, IndexError) as e:
         raise ValueError(f"Header parsing failed: {e}") from e
@@ -191,6 +219,7 @@ def parse_cube(filename):
     # DSET_IDS block (count + that many ids, possibly wrapped) sits *after*
     # the atom lines -- skipping a line before them consumed the first atom.
     n_datasets = int(tokens[4]) if len(tokens) > 4 else 1
+    identifiers = []
     if n_atoms_raw < 0:
         if n_datasets != 1:
             raise ValueError("Negative NATOMS requires NVAL absent or equal to one.")
@@ -208,8 +237,8 @@ def parse_cube(filename):
                 raise ValueError("Incomplete cube dataset identifiers")
         except (ValueError, IndexError) as exc:
             raise ValueError("Malformed cube dataset identifiers") from exc
-    if n_datasets < 1 or nx * ny * nz * n_datasets > 2_000_000:
-        raise ValueError("Cube dataset size exceeds the loading limit.")
+    if n_datasets < 1:
+        raise ValueError("Cube dataset count must be positive")
 
     # --- Volumetric Data Parsing ---
     # Find start of data
@@ -241,17 +270,18 @@ def parse_cube(filename):
     if not np.all(np.isfinite(data_values)):
         raise ValueError("Cube contains nonfinite volumetric values")
 
-    if n_datasets > 1:
-        # Values are interleaved point by point; the first n_points of the
-        # mixed stream belong to no single orbital.
-        data_values = data_values[0 : n_points * n_datasets : n_datasets]
+    # Values are interleaved point by point; the first n_points of the mixed
+    # stream belong to no single orbital.
+    datasets = data_values.reshape(n_points, n_datasets)
 
     return {
         "atoms": [(element_symbol(z), coords) for z, coords in atoms],
         "origin": origin_raw,
         "vectors": (x_vec_raw, y_vec_raw, z_vec_raw),
         "dims": (nx, ny, nz),
-        "data": data_values,
+        "data": datasets[:, 0],
+        "datasets": datasets,
+        "dataset_ids": identifiers,
         "is_angstrom": is_angstrom_header,
     }
 
@@ -323,6 +353,7 @@ class CubeSlot:
         self.index = index
         self.owner = owner
         self.prefix = f"orb_cmp{index}"
+        self.dataset = 0
         self.path = None
         self.grid = None
         self.meta = None
@@ -336,6 +367,12 @@ class CubeSlot:
         self.lbl_info = QLabel("no file")
         row1.addWidget(self.lbl_info, 1)
         outer.addLayout(row1)
+
+        # Shown only for a file with several orbitals.
+        self.combo_dataset = QComboBox()
+        self.combo_dataset.setVisible(False)
+        self.combo_dataset.currentIndexChanged.connect(self.show_dataset)
+        outer.addWidget(self.combo_dataset)
 
         row2 = QHBoxLayout()
         self.btn_p = QPushButton("Pos (+)")
@@ -394,6 +431,28 @@ class CubeSlot:
             return style.split("background-color:")[1].split(";")[0].strip()
         return "#ff0000" if which == "p" else "#0000ff"
 
+    def bind_datasets(self):
+        """Offer the data sets of the loaded file, if there are several."""
+        count = self.meta["datasets"].shape[1] if self.meta else 0
+        self.dataset = 0
+        self.combo_dataset.blockSignals(True)
+        self.combo_dataset.clear()
+        if count > 1:
+            self.combo_dataset.addItems(
+                [dataset_label(self.meta, i) for i in range(count)]
+            )
+        self.combo_dataset.blockSignals(False)
+        self.combo_dataset.setVisible(count > 1)
+
+    def show_dataset(self, index):
+        """Contour another data set of the same file."""
+        if self.meta is None or self.grid is None or index < 0:
+            return
+        self.dataset = index
+        self.grid.point_data["values"] = dataset_values(self.meta, index)
+        self.lbl_info.setText(self.describe())
+        self.owner.on_live_change()
+
     def is_on(self):
         return self.check_on.isChecked() and self.grid is not None
 
@@ -402,7 +461,10 @@ class CubeSlot:
             return "no file"
         if not self.meta:
             return os.path.basename(self.path)
-        return f"{os.path.basename(self.path)} — {describe_cube(self.meta)}"
+        text = f"{os.path.basename(self.path)} — {describe_cube(self.meta)}"
+        if self.meta["datasets"].shape[1] > 1:
+            text += f", {dataset_label(self.meta, self.dataset)}"
+        return text
 
 
 def _accept_drop_as_copy(event):
@@ -437,6 +499,9 @@ class OrbitalComparator(QWidget):
         self._suspend = 0
         self._loading_structure = False
         self._structure_loaded = False
+        # Refused once in a batch, so not asked again for its other files.
+        self._structure_refused = False
+        self._locked_editor = False
         self.init_ui()
 
     def init_ui(self):
@@ -541,6 +606,7 @@ class OrbitalComparator(QWidget):
             )
         if not path:
             return False
+        self._structure_refused = False
         return self._read_into(slot, path)
 
     def _read_into(self, slot, path):
@@ -564,6 +630,7 @@ class OrbitalComparator(QWidget):
         slot.grid = grid
         slot.path = path
         slot.meta = meta
+        slot.bind_datasets()
         slot.lbl_info.setText(slot.describe())
         slot.box.setTitle(f"Cube {slot.index + 1}: {os.path.basename(path)}")
         self._suspend += 1
@@ -571,12 +638,18 @@ class OrbitalComparator(QWidget):
             slot.check_on.setChecked(True)
         finally:
             self._suspend -= 1
-        self.render_all()
-        self.refresh_structure_label()
-
         # The first cube to arrive brings the geometry with it; showing its
         # lobes over whatever was already in the viewer would be misleading.
-        if not self._structure_loaded and meta.get("atoms"):
+        brings_structure = (
+            not self._structure_loaded
+            and not self._structure_refused
+            and bool(meta.get("atoms"))
+        )
+        if not brings_structure:
+            self.render_all()
+        self.refresh_structure_label()
+
+        if brings_structure:
             self._suspend += 1
             try:
                 self.spin_structure.setValue(slot.index + 1)
@@ -599,6 +672,7 @@ class OrbitalComparator(QWidget):
         targets = empty + [s for s in self.slots if s.grid is not None]
         loaded = 0
         had_structure = self._structure_loaded
+        self._structure_refused = False
         self._suspend += 1
         try:
             for path, slot in zip(paths, targets):
@@ -622,6 +696,7 @@ class OrbitalComparator(QWidget):
         slot.grid = None
         slot.path = None
         slot.meta = None
+        slot.bind_datasets()
         slot.lbl_info.setText("no file")
         slot.box.setTitle(f"Cube {slot.index + 1}: (empty)")
         self._suspend += 1
@@ -641,6 +716,7 @@ class OrbitalComparator(QWidget):
         finally:
             self._suspend -= 1
         self._structure_loaded = False
+        self._structure_refused = False
         self.render_all()
 
     # -- interaction -------------------------------------------------------
@@ -677,23 +753,35 @@ class OrbitalComparator(QWidget):
             return
 
         name = os.path.basename(slot.path or "cube")
+        editable = getattr(
+            getattr(self.mw, "ui_manager", None), "is_2d_editable", False
+        )
+        shown = None
         xyz = atoms_to_xyz(atoms, slot.meta.get("is_angstrom", False), source_name=name)
         try:
             # Held across the call: show_xyz_data clears the document, which
             # fires the reset handlers, and ours must not close this window
             # for a reset it caused itself.
             self._loading_structure = True
-            self.context.show_xyz_data(xyz, source_name=name)
+            shown = self.context.show_xyz_data(xyz, source_name=name)
         except (AttributeError, RuntimeError, ValueError) as e:
             logging.warning("Could not load the cube structure: %s", e)
             QMessageBox.warning(
                 self, "Could not load structure", f"The host refused it:\n{e}"
             )
-            return
         finally:
             self._loading_structure = False
 
+        if shown is None:
+            # Cancelled, or not readable: the view still shows another molecule.
+            self._structure_refused = not self._structure_loaded
+            self.render_all()
+            return
+
         self._structure_loaded = True
+        self._structure_refused = False
+        if editable is True:
+            self._locked_editor = True
         self.enter_3d_viewer_mode()
         # The host redraws the scene, which drops the isosurfaces with it.
         self.render_all()
@@ -736,6 +824,13 @@ class OrbitalComparator(QWidget):
                 legacy()
             except (AttributeError, RuntimeError, TypeError) as _e:
                 logging.warning("silenced: %s", _e)
+
+    def lock_editor(self):
+        """Back to viewer mode when the window reopens with its cubes."""
+        ui = getattr(self.mw, "ui_manager", None)
+        if getattr(ui, "is_2d_editable", False) is True:
+            self._locked_editor = True
+        self.enter_3d_viewer_mode()
 
     def on_live_change(self, *_args):
         if not self._ready:
@@ -786,9 +881,14 @@ class OrbitalComparator(QWidget):
             return
 
         shown = 0
+        without_structure = 0
         for slot in self.slots:
             self._remove_actors(slot.prefix)
             if not slot.is_on():
+                continue
+            if self._structure_refused and (slot.meta or {}).get("atoms"):
+                # Its lobes would lie over a molecule they do not belong to.
+                without_structure += 1
                 continue
             try:
                 iso = slot.spin_iso.value()
@@ -824,6 +924,11 @@ class OrbitalComparator(QWidget):
             if loaded
             else "No cubes loaded."
         )
+        if without_structure:
+            self.lbl_status.setText(
+                "Nothing drawn: the structure of the cube was not loaded. "
+                "Press Load Structure to show the orbitals on it."
+            )
 
     def _remove_actors(self, prefix):
         plotter = getattr(self.mw, "plotter", None)
@@ -873,7 +978,18 @@ class OrbitalComparator(QWidget):
                 plotter.render()
             except (AttributeError, RuntimeError) as _e:
                 logging.warning("silenced: %s", _e)
+        self.unlock_editor()
         event.accept()
+
+    def unlock_editor(self):
+        """Give the 2D editor back if loading a cube structure locked it."""
+        if not self._locked_editor:
+            return
+        self._locked_editor = False
+        ui = self.mw.ui_manager
+        ui.restore_ui_for_editing()
+        if self.context.current_molecule is not None:
+            ui.enable_3d_features(True)
 
 
 def initialize(context):
@@ -894,6 +1010,8 @@ def initialize(context):
         # anything else answering this attribute must not disarm a real reset.
         if getattr(win, "_loading_structure", False) is True:
             return
+        # The cubes belong to the document that is going away.
+        win.clear_all()
         win.close()
 
     context.register_document_reset_handler(on_reset)
@@ -904,7 +1022,7 @@ def initialize(context):
     # being dropped onto its own window, which is unambiguous.
 
     def open_cube(file_path):
-        """Last-resort opener: show the comparison window with this cube in it.
+        """Last-resort opener: show the cube here; False if it is unreadable.
 
         Only reached when no Cube File Viewer is installed to take it first.
         """
@@ -915,7 +1033,7 @@ def initialize(context):
             mw.orbital_comparator_window = win
         win.show()
         win.raise_()
-        win.load_paths([file_path])
+        return win.load_paths([file_path]) > 0
 
     if hasattr(context, "register_file_opener"):
         for ext in (".cube", ".cub"):
@@ -941,4 +1059,5 @@ def run(mw):
     else:
         win.show()
         win.raise_()
-        win.enter_3d_viewer_mode()
+        if win._structure_loaded:
+            win.lock_editor()

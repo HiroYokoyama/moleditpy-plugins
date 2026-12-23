@@ -204,6 +204,21 @@ class _HostContext:
     def show_status_message(self, msg):
         self._mw.statusBar().showMessage(msg)
 
+    def get_current_file(self):
+        return self._mw.init_manager.current_file_path
+
+    def set_current_file(self, path):
+        self._mw.init_manager.current_file_path = path
+
+    def mark_project_modified(self):
+        self._mw.state_manager.has_unsaved_changes = True
+
+    def enter_3d_viewer_mode(self):
+        self._mw.ui_manager.enter_3d_viewer_ui_mode()
+
+    def reset_3d_camera(self):
+        self.plotter.reset_camera()
+
 
 @pytest.fixture
 def advanced_host(qapp, tmp_path, monkeypatch):
@@ -275,3 +290,290 @@ def test_replacing_the_structure_still_closes_the_viewer(advanced_host):
     assert viewer._closing is True
     assert viewer.dock is None
     assert "structure changed" in mw.statusBar().currentMessage()
+
+
+# ---------------------------------------------------------------------------
+# What the viewers replace and give back, data sets, isovalues
+# ---------------------------------------------------------------------------
+
+
+def _load(path, name):
+    spec = importlib.util.spec_from_file_location(name, path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _molecule(shift=0.0):
+    from rdkit import Chem
+    from rdkit.Geometry import Point3D
+
+    mol = Chem.RWMol()
+    mol.AddAtom(Chem.Atom(6))
+    conf = Chem.Conformer(1)
+    conf.SetAtomPosition(0, Point3D(shift, 0.0, 0.0))
+    mol.AddConformer(conf, assignId=True)
+    return mol
+
+
+def _document(mw):
+    """A main window with an open project, like the real managers behave."""
+    ui = SimpleNamespace(is_2d_editable=True, enable_3d_features=MagicMock())
+    ui.enter_3d_viewer_ui_mode = lambda: setattr(ui, "is_2d_editable", False)
+    ui.restore_ui_for_editing = lambda: setattr(ui, "is_2d_editable", True)
+    mw.plotter = MagicMock()
+    mw.ui_manager = ui
+    mw.init_manager = SimpleNamespace(current_file_path="work.pmeprj")
+    mw.state_manager = SimpleNamespace(
+        has_unsaved_changes=True, check_unsaved_changes=MagicMock(return_value=True)
+    )
+    mw.current_mol = _molecule()
+    return mw.current_mol
+
+
+@pytest.fixture(params=("Cube_File_Viewer/cube_viewer.py", "Cube_File_Viewer_Advanced/cube_viewer_advanced.py"))
+def host(request, qapp, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QMainWindow
+
+    mod = _load(ROOT / "plugins" / request.param, "cube_viewer_document_real")
+    settings = tmp_path / "settings.json"
+    monkeypatch.setattr(mod.CubeViewerWidget, "get_settings_path", lambda self: str(settings))
+    monkeypatch.setattr(mod.QTimer, "singleShot", staticmethod(lambda *a, **k: None))
+    monkeypatch.setattr(mod.QMessageBox, "critical", MagicMock())
+    mw = QMainWindow()
+    mol = _document(mw)
+    cube = tmp_path / "homo.cube"
+    cube.write_text(_water_cube_text())
+    yield SimpleNamespace(mod=mod, mw=mw, mol=mol, cube=str(cube), ctx=_HostContext(mw), tmp=tmp_path, settings=settings)
+    for viewer in _viewers(mod, mw):
+        viewer._structure_watch_timer.stop()
+        viewer._initial_update_timer.stop()
+    mw.deleteLater()
+
+
+def test_closing_gives_the_previous_structure_back(host):
+    assert host.mod.open_cube_viewer(host.ctx, host.cube) is True
+    host.mw.state_manager.check_unsaved_changes.assert_called_once()
+    assert host.mw.current_mol is not host.mol
+    # A Save As made while the cube was shown covered the cube, not the work.
+    host.mw.state_manager.has_unsaved_changes = False
+    (viewer,) = _viewers(host.mod, host.mw)
+    viewer.close_plugin()
+    assert host.mw.current_mol is host.mol
+    assert host.mw.init_manager.current_file_path == "work.pmeprj"
+    assert host.mw.state_manager.has_unsaved_changes is True
+    assert host.mw.ui_manager.is_2d_editable is True
+    host.mw.ui_manager.enable_3d_features.assert_called_with(True)
+
+
+def test_a_viewer_mode_that_was_on_before_stays_on(host):
+    host.mw.ui_manager.is_2d_editable = False
+    host.mod.open_cube_viewer(host.ctx, host.cube)
+    _viewers(host.mod, host.mw)[0].close_plugin()
+    assert host.mw.ui_manager.is_2d_editable is False
+
+
+def test_cancel_at_the_unsaved_question_opens_nothing(host):
+    host.mw.state_manager.check_unsaved_changes.return_value = False
+    assert host.mod.open_cube_viewer(host.ctx, host.cube) is False
+    assert host.mw.current_mol is host.mol
+    assert _viewers(host.mod, host.mw) == []
+
+
+def test_a_second_cube_asks_nothing_and_still_returns_to_the_work(host):
+    host.mod.open_cube_viewer(host.ctx, host.cube)
+    host.mod.open_cube_viewer(host.ctx, host.cube)
+    host.mw.state_manager.check_unsaved_changes.assert_called_once()
+    (viewer,) = _viewers(host.mod, host.mw)
+    viewer.close_plugin()
+    assert host.mw.current_mol is host.mol
+    assert host.mw.init_manager.current_file_path == "work.pmeprj"
+
+
+def test_file_opener_reports_what_it_did(host):
+    context = MagicMock(wraps=host.ctx)
+    context.plotter = host.mw.plotter
+    context.current_molecule = host.mol
+    context.register_file_opener = MagicMock()
+    context.register_drop_handler = MagicMock()
+    host.mod.initialize(context)
+    opener = context.register_file_opener.call_args_list[0].args[1]
+    bad = host.tmp / "bad.cube"
+    bad.write_text("not a cube")
+    assert opener(str(bad)) is False
+    assert host.mw.init_manager.current_file_path == "work.pmeprj"
+
+
+def test_moved_atoms_detach_the_surface(host):
+    from rdkit.Geometry import Point3D
+
+    host.mod.open_cube_viewer(host.ctx, host.cube)
+    (viewer,) = _viewers(host.mod, host.mw)
+    viewer._check_structure_still_bound()
+    assert viewer._closing is False
+    shown = host.mw.current_mol
+    shown.GetConformer().SetAtomPosition(0, Point3D(0.0, 0.0, 0.5))
+    viewer._check_structure_still_bound()
+    assert viewer._closing is True
+    assert host.mw.current_mol is shown
+    assert "structure changed" in host.mw.statusBar().currentMessage()
+
+
+def test_detaching_leaves_surfaces_of_the_other_viewer(host):
+    host.mod.open_cube_viewer(host.ctx, host.cube)
+    (viewer,) = _viewers(host.mod, host.mw)
+    host.mw.current_mol = _molecule(3.0)
+    host.mw.plotter.remove_actor.reset_mock()
+    viewer._check_structure_still_bound()
+    removed = [call.args[0] for call in host.mw.plotter.remove_actor.call_args_list]
+    assert "cube_iso_p" not in removed and "cube_iso_n" not in removed
+
+
+@pytest.mark.parametrize("stored, peak, shown", ((0.05, 0.01, False), (0.011, 0.01, False), (0.004, 0.01, True)))
+def test_a_stored_isovalue_must_cut_the_data(host, stored, peak, shown):
+    import json
+
+    host.settings.write_text(json.dumps({"isovalue": stored}))
+    points = np.stack(np.meshgrid(*[np.arange(3.0)] * 3, indexing="ij"), axis=-1).reshape(-1, 3, order="F")
+    grid = pv.StructuredGrid()
+    grid.points = points
+    grid.dimensions = (3, 3, 3)
+    grid["values"] = peak * (points[:, 0] - 1)
+    first = host.ctx if "context" in host.mod.CubeViewerWidget.__init__.__code__.co_varnames else host.mw
+    viewer = host.mod.CubeViewerWidget(first, None, grid, data_max=peak)
+    viewer._structure_watch_timer.stop()
+    viewer._initial_update_timer.stop()
+    assert 0 < viewer.spin.value() < peak
+    assert (viewer.spin.value() == pytest.approx(stored)) is shown
+    host.mw.plotter.add_mesh.reset_mock()
+    viewer.update_iso()
+    assert host.mw.plotter.add_mesh.call_count == 2
+    assert viewer.iso_note.text() == ""
+    viewer.spin.setValue(peak * 1.1)
+    assert "No surface" in viewer.iso_note.text()
+    viewer._closing = True
+    viewer.deleteLater()
+
+
+def _two_orbital_cube(path):
+    lines = _water_cube_text().splitlines()
+    lines[2] = "  -3   0.0   0.0   0.0"
+    first = np.arange(27) / 100.0 - 0.13
+    second = (np.arange(27)[::-1] - 13.0) / 1000.0
+    values = [f"{v:.6f}" for pair in zip(first, second) for v in pair]
+    path.write_text("\n".join(lines[:9] + ["2 21 22"] + values) + "\n")
+    return first, second
+
+
+def test_the_other_orbital_can_be_chosen(host):
+    path = host.tmp / "two.cube"
+    first, second = _two_orbital_cube(path)
+    assert host.mod.open_cube_viewer(host.ctx, str(path)) is True
+    assert "data set 1 of 2 (MO 21)" in host.mw.statusBar().currentMessage()
+    (viewer,) = _viewers(host.mod, host.mw)
+    assert not viewer.dataset_row.isHidden()
+    np.testing.assert_allclose(viewer.grid["values"], first.reshape(3, 3, 3).flatten(order="F"))
+    viewer.combo_dataset.setCurrentIndex(1)
+    np.testing.assert_allclose(viewer.grid["values"], second.reshape(3, 3, 3).flatten(order="F"))
+    # The contour level has to follow the ten times smaller values.
+    assert viewer.data_max == pytest.approx(0.013)
+    assert 0 < viewer.spin.value() < 0.013
+    meshes = [call.args[0] for call in host.mw.plotter.add_mesh.call_args_list[-2:]]
+    level = viewer.spin.value()
+    np.testing.assert_allclose(meshes[0]["values"], level, rtol=1e-6)
+    np.testing.assert_allclose(meshes[1]["values"], -level, rtol=1e-6)
+
+
+# -- Mapped Cube Viewer ------------------------------------------------------
+
+
+@pytest.fixture
+def mapped_host(module, qapp, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QDialog, QMainWindow
+
+    mw = QMainWindow()
+    mol = _document(mw)
+    files = {"surface": tmp_path / "density.cube", "property": tmp_path / "esp.cube"}
+    for path in files.values():
+        path.write_text(_water_cube_text())
+
+    class Dialog:
+        surface_file = str(files["surface"])
+        property_file = str(files["property"])
+
+        def __init__(self, parent=None):
+            pass
+
+        def exec(self):
+            return QDialog.DialogCode.Accepted
+
+    warning = MagicMock()
+    monkeypatch.setattr(module, "MappedCubeSetupDialog", Dialog)
+    monkeypatch.setattr(module.QMessageBox, "warning", warning)
+    yield SimpleNamespace(mod=module, mw=mw, mol=mol, ctx=_HostContext(mw), files=files, warning=warning)
+    for viewer in _viewers(module, mw):
+        viewer._structure_watch_timer.stop()
+    mw.deleteLater()
+
+
+def test_mapped_view_does_not_own_the_open_project(mapped_host):
+    host = mapped_host
+    host.mod.run_plugin(host.ctx)
+    host.mw.state_manager.check_unsaved_changes.assert_called_once()
+    assert host.mw.init_manager.current_file_path is None  # Ctrl+S must ask
+    host.mw.plotter.reset_camera.assert_called()
+    host.warning.assert_not_called()
+    (viewer,) = _viewers(host.mod, host.mw)
+    assert viewer.mismatch_label.isHidden()
+    viewer.close_plugin()
+    assert host.mw.current_mol is host.mol
+    assert host.mw.init_manager.current_file_path == "work.pmeprj"
+    assert host.mw.ui_manager.is_2d_editable is True
+
+
+def test_mapped_view_cancelled_at_the_unsaved_question(mapped_host):
+    host = mapped_host
+    host.mw.state_manager.check_unsaved_changes.return_value = False
+    host.mod.run_plugin(host.ctx)
+    assert _viewers(host.mod, host.mw) == []
+    assert host.mw.current_mol is host.mol
+    assert host.mw.init_manager.current_file_path == "work.pmeprj"
+
+
+def test_cubes_of_two_geometries_are_reported(mapped_host):
+    host = mapped_host
+    host.files["property"].write_text(_water_cube_text().replace("1.7", "1.6"))
+    host.mod.run_plugin(host.ctx)
+    host.warning.assert_called_once()
+    (viewer,) = _viewers(host.mod, host.mw)
+    viewer.update_mesh()
+    assert "different atoms or positions" in viewer.mismatch_label.text()
+    assert not viewer.mismatch_label.isHidden()
+
+
+def test_mapped_view_offers_the_orbitals_of_a_file(mapped_host):
+    host = mapped_host
+    first, second = _two_orbital_cube(host.files["property"])
+    host.mod.run_plugin(host.ctx)
+    assert "property: data set 1 of 2 (MO 21)" in host.mw.statusBar().currentMessage()
+    (viewer,) = _viewers(host.mod, host.mw)
+    assert viewer.dataset_rows["surface"][0].isHidden()
+    row, combo, _grid = viewer.dataset_rows["property"]
+    assert not row.isHidden()
+    combo.setCurrentIndex(1)
+    np.testing.assert_allclose(
+        viewer.grid_prop["property_values"], second.reshape(3, 3, 3).flatten(order="F")
+    )
+    assert viewer.max_spin.value() <= second.max() + 1e-6
+
+
+def test_same_atoms_compares_elements_and_places(module):
+    water = [(8, np.array([0.0, 0.0, 0.0])), (1, np.array([0.0, 0.0, 0.96]))]
+    moved = [(8, np.array([0.0, 0.0, 0.0])), (1, np.array([0.0, 0.0, 1.00]))]
+    rounded = [(1, np.array([0.0, 0.0, 0.961])), (8, np.array([0.0, 0.0, 0.0]))]
+    other = [(7, np.array([0.0, 0.0, 0.0])), (1, np.array([0.0, 0.0, 0.96]))]
+    assert module.same_atoms(water, rounded)
+    assert not module.same_atoms(water, moved)
+    assert not module.same_atoms(water, other)
+    assert not module.same_atoms(water, water[:1])
+    assert module.same_atoms(water, [])
