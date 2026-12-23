@@ -902,3 +902,145 @@ class TestMultiImageXYZRealRDKit:
         mol = w.drawn[-1]
         assert mol is not w.base_mol  # rebuilt from the frame, not a fallback
         assert mol.GetNumBonds() == 2
+
+
+# ===========================================================================
+# Atom labels and ions with real RDKit
+# ===========================================================================
+
+_PYRIDINIUM_ATOMS = """N 0.0000 1.3800 0.0000
+C 1.1800 0.7000 0.0000
+C 1.2000 -0.6800 0.0000
+C 0.0000 -1.3900 0.0000
+C -1.2000 -0.6800 0.0000
+C -1.1800 0.7000 0.0000
+H 0.0000 2.4000 0.0000
+H 2.0900 1.2900 0.0000
+H 2.1500 -1.2000 0.0000
+H 0.0000 -2.4700 0.0000
+H -2.1500 -1.2000 0.0000
+H -2.0900 1.2900 0.0000
+"""
+_PYRIDINIUM_XYZ = f"12\npyridinium\n{_PYRIDINIUM_ATOMS}" * 3
+
+
+class TestLabelsAndChargeRealRDKit:
+    @pytest.fixture
+    def load(self, qapp, tmp_path):
+        """Player on real RDKit whose main window holds *current*."""
+        pytest.importorskip("rdkit")
+        from rdkit import Chem, Geometry
+        from rdkit.Chem import rdDetermineBonds
+
+        players = []
+        patches = [
+            patch.object(_giffer, "Chem", Chem),
+            patch.object(_giffer, "rdGeometry", Geometry),
+            patch.object(_giffer, "rdDetermineBonds", rdDetermineBonds),
+            patch.object(
+                _giffer.AnimatedXYZPlayer, "try_import_from_mainwindow", lambda self: None
+            ),
+        ]
+
+        def _load(text, current=None):
+            ctx = _giffer_ctx()
+            ctx.current_molecule = current
+            w = _giffer.AnimatedXYZPlayer(context=ctx)
+            players.append(w)
+            w.mw = SimpleNamespace(io_manager=SimpleNamespace())
+            path = tmp_path / "labels.xyz"
+            path.write_text(text, encoding="utf-8")
+            w.load_from_path(str(path))
+            return w
+
+        for p in patches:
+            p.start()
+        try:
+            yield _load
+        finally:
+            for w in players:
+                w.timer.stop()
+                w._reload_timer.stop()
+                w.destroy()
+            for p in patches:
+                p.stop()
+
+    @staticmethod
+    def _state(mol):
+        """(number of aromatic bonds, total formal charge)"""
+        return (
+            sum(b.GetIsAromatic() for b in mol.GetBonds()),
+            sum(a.GetFormalCharge() for a in mol.GetAtoms()),
+        )
+
+    @pytest.mark.parametrize("dynamic", [True, False])
+    def test_labels_are_read_as_elements_or_dummies(self, load, dynamic):
+        w = load("5\nlabels\nCL 0 0 0\nC1 5 0 0\n8 10 0 0\nBq 15 0 0\nX 20 0 0\n")
+        w.chk_dynamic_bonds.setChecked(dynamic)
+        symbols = [a.GetSymbol() for a in w.context.current_molecule.GetAtoms()]
+        assert symbols == ["Cl", "C", "O", "*", "*"]
+        assert "Bq, X" in w.lbl_notice.text()
+        assert "CL" not in w.lbl_notice.text()
+        assert ("dummy atoms." in w.lbl_notice.text()) is dynamic
+
+    def test_ion_without_charge_is_never_half_assigned(self, load):
+        from rdkit import Chem
+
+        w = load(_PYRIDINIUM_XYZ)
+        mol = w.context.current_molecule
+        assert w.spin_charge.value() == 0
+        assert mol.GetNumBonds() == 12
+        assert {b.GetBondType() for b in mol.GetBonds()} == {Chem.BondType.SINGLE}
+        assert [a.GetFormalCharge() for a in mol.GetAtoms()] == [0] * 12
+        assert "charge 0" in w.lbl_notice.text()
+
+    def test_charge_box_gives_aromatic_ring_and_charge(self, load):
+        w = load(_PYRIDINIUM_XYZ)
+        w.spin_charge.setValue(1)
+        assert self._state(w.context.current_molecule) == (6, 1)
+        assert w.lbl_notice.text() == ""
+        w.next_frame()
+        assert self._state(w.context.current_molecule) == (6, 1)
+
+    def test_charge_comes_from_the_same_molecule_in_the_main_window(self, load):
+        first = load(_PYRIDINIUM_XYZ)
+        first.spin_charge.setValue(1)
+        shown = first.context.current_molecule
+
+        again = load(_PYRIDINIUM_XYZ, current=shown)
+        assert again.spin_charge.value() == 1
+        assert self._state(again.context.current_molecule) == (6, 1)
+
+        # no stored charge, as in a project: sum of the formal charges
+        shown.ClearProp("_xyz_charge")
+        assert load(_PYRIDINIUM_XYZ, current=shown).spin_charge.value() == 1
+
+    def test_charge_of_another_molecule_is_not_used(self, load):
+        first = load(_PYRIDINIUM_XYZ)
+        first.spin_charge.setValue(1)
+        shown = first.context.current_molecule
+        water = "3\nwater\nO 0 0 0\nH 0.96 0 0\nH -0.24 0.93 0\n"
+        assert load(water, current=shown).spin_charge.value() == 0
+
+    def test_failed_search_is_limited_and_not_repeated(self, load):
+        from rdkit.Chem import rdDetermineBonds
+
+        calls = []
+
+        def _search(mol, **kwargs):
+            calls.append(kwargs)
+            rdDetermineBonds.DetermineBondOrders(mol, **kwargs)
+
+        counted = SimpleNamespace(
+            DetermineConnectivity=rdDetermineBonds.DetermineConnectivity,
+            DetermineBondOrders=_search,
+        )
+        with patch.object(_giffer, "rdDetermineBonds", counted):
+            w = load(_PYRIDINIUM_XYZ)
+            w.next_frame()
+            w.next_frame()
+            assert len(calls) == 1
+            assert calls[0]["maxIterations"] > 0
+            assert "charge 0" in w.lbl_notice.text()
+            w.spin_charge.setValue(1)  # another charge is a new search
+            assert len(calls) == 2

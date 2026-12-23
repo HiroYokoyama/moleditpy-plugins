@@ -38,11 +38,44 @@ try:
 except ImportError:
     rdDetermineBonds = None
 
-PLUGIN_VERSION = "2026.10.31"
+PLUGIN_VERSION = "2026.12.23"
 PLUGIN_SUPPORTED_MOLEDITPY_VERSION = ">=5.0.0, <6.0.0"
 PLUGIN_AUTHOR = "HiroYokoyama"
 PLUGIN_NAME = "Animated XYZ Giffer"
 PLUGIN_DESCRIPTION = "A player for viewing multi-frame XYZ files and recording GIF animations using PIL."
+
+# Element symbols in order of atomic number; "*" (0) is RDKit's dummy atom.
+ELEMENT_SYMBOLS = (
+    "* H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe Co Ni "
+    "Cu Zn Ga Ge As Se Br Kr Rb Sr Y Zr Nb Mo Tc Ru Rh Pd Ag Cd In Sn Sb Te I Xe "
+    "Cs Ba La Ce Pr Nd Pm Sm Eu Gd Tb Dy Ho Er Tm Yb Lu Hf Ta W Re Os Ir Pt Au Hg "
+    "Tl Pb Bi Po At Rn Fr Ra Ac Th Pa U Np Pu Am Cm Bk Cf Es Fm Md No Lr Rf Db Sg "
+    "Bh Hs Mt Ds Rg Cn Nh Fl Mc Lv Ts Og"
+).split()
+
+# RDKit tries valence combinations until one fits the charge, without a limit
+# by default. HMX needs more than 10000; 100000 take about a second or two for
+# a structure of 100 to 150 atoms.
+MAX_BOND_ORDER_ITERATIONS = 100000
+
+
+def element_symbol(label):
+    """Element symbol for an XYZ atom label, or "*" when it names no element.
+
+    Upper-case symbols follow the host's XYZ reader ("CL" is Cl). Atomic
+    numbers and numbered labels ("C1", "Fe2") are read as well. "HG1" or "CD2"
+    stay unknown: they can be PDB names of an H or a C as well as Hg or Cd.
+    """
+    text = label.strip()
+    if text.isdecimal():
+        number = int(text)
+        return ELEMENT_SYMBOLS[number] if number < len(ELEMENT_SYMBOLS) else "*"
+    if text.capitalize() in ELEMENT_SYMBOLS:
+        return text.capitalize()
+    letters = text.rstrip("0123456789")
+    if len(letters) == 1:
+        letters = letters.upper()
+    return letters if letters in ELEMENT_SYMBOLS else "*"
 
 
 class AnimatedXYZPlayer(QDialog):
@@ -97,6 +130,11 @@ class AnimatedXYZPlayer(QDialog):
         )
         layout.addWidget(self.lbl_comment)
 
+        # What the shown frame could not take from the file
+        # (no word wrap: the window grows with the short lines)
+        self.lbl_notice = QLabel("")
+        layout.addWidget(self.lbl_notice)
+
         # Slider
         self.slider = QSlider(Qt.Orientation.Horizontal)
         self.slider.setEnabled(False)
@@ -132,6 +170,19 @@ class AnimatedXYZPlayer(QDialog):
         self.spin_fps.valueChanged.connect(self.set_fps)
         fps_layout.addWidget(self.spin_fps)
 
+        # Total charge, needed to find double and aromatic bonds of ions
+        fps_layout.addWidget(QLabel("Charge:"))
+        self.spin_charge = QSpinBox()
+        self.spin_charge.setRange(-99, 99)
+        self.spin_charge.setToolTip(
+            "Total charge of the structure, used by Dynamic Bonds to find "
+            "double and aromatic bonds"
+        )
+        self.spin_charge.valueChanged.connect(self.schedule_update)
+        fps_layout.addWidget(self.spin_charge)
+        # (charge, symbols, bonds) of the last bond order search that failed
+        self._failed_bond_orders = None
+
         # Dynamic Bonds & Loop
         self.chk_dynamic_bonds = QCheckBox("Dynamic Bonds")
         self.chk_dynamic_bonds.setToolTip(
@@ -139,6 +190,7 @@ class AnimatedXYZPlayer(QDialog):
         )
         self.chk_dynamic_bonds.setChecked(True)
         self.chk_dynamic_bonds.toggled.connect(self.schedule_update)
+        self.chk_dynamic_bonds.toggled.connect(self.spin_charge.setEnabled)
 
         self.chk_loop = QCheckBox("Loop Animation")
         self.chk_loop.setChecked(True)
@@ -214,6 +266,8 @@ class AnimatedXYZPlayer(QDialog):
             self.btn_next.setEnabled(True)
             self.btn_save_gif.setEnabled(HAS_PIL)
 
+            # Reads the main-window molecule, so before it is replaced
+            self.set_default_charge()
             self.create_base_molecule()
             self.update_view()
             self.update_status()
@@ -298,6 +352,24 @@ class AnimatedXYZPlayer(QDialog):
 
         return frames
 
+    def set_default_charge(self):
+        """Take the charge of the main-window molecule if it is this structure."""
+        charge = 0
+        try:
+            mol = self.context.current_molecule
+            symbols = [element_symbol(sym) for sym in self.frames[0]["symbols"]]
+            if mol is not None and [a.GetSymbol() for a in mol.GetAtoms()] == symbols:
+                if mol.HasProp("_xyz_charge"):
+                    charge = mol.GetIntProp("_xyz_charge")
+                else:
+                    charge = Chem.GetFormalCharge(mol)
+        except Exception as e:  # noqa: BLE001 - only a default value
+            logging.warning("Could not read the charge of the molecule: %s", e)
+        # The view is updated once the new molecule exists
+        self.spin_charge.blockSignals(True)
+        self.spin_charge.setValue(charge)
+        self.spin_charge.blockSignals(False)
+
     def create_base_molecule(self):
         """
         Creates the RDKit Mol object from the first frame and establishes topology.
@@ -327,11 +399,11 @@ class AnimatedXYZPlayer(QDialog):
 
         # Add atoms
         for sym in frame["symbols"]:
-            # Handle unknown symbols or numbers
             try:
                 atom = Chem.Atom(sym)
             except (RuntimeError, AttributeError, TypeError, ValueError):
-                atom = Chem.Atom("C")  # Fallback
+                # "CL", "C1", "6"; a label that names no element is a dummy atom
+                atom = Chem.Atom(element_symbol(sym))
             mol.AddAtom(atom)
 
         # Add conformer
@@ -340,6 +412,59 @@ class AnimatedXYZPlayer(QDialog):
             conf.SetAtomPosition(idx, rdGeometry.Point3D(x, y, z))
         mol.AddConformer(conf)
         return mol
+
+    def _with_bond_orders(self, mol):
+        """Copy of a connected Mol with bond orders for the charge, or None.
+
+        RDKit writes bond orders and formal charges into the Mol before it
+        finds that they do not add up to the charge, so it only gets a copy.
+        """
+        charge = self.spin_charge.value()
+        try:
+            # The host keeps the charge of an XYZ structure in this property
+            mol.SetIntProp("_xyz_charge", charge)
+            key = (
+                charge,
+                tuple(a.GetAtomicNum() for a in mol.GetAtoms()),
+                tuple(
+                    (b.GetBeginAtomIdx(), b.GetEndAtomIdx()) for b in mol.GetBonds()
+                ),
+            )
+            # The same connectivity fails again: do not search in every frame
+            if key == self._failed_bond_orders:
+                return None
+            self._failed_bond_orders = key
+            ordered = Chem.Mol(mol)
+            rdDetermineBonds.DetermineBondOrders(
+                ordered, charge=charge, maxIterations=MAX_BOND_ORDER_ITERATIONS
+            )
+            self._failed_bond_orders = None
+            return ordered
+        except Exception as e:  # noqa: BLE001 - connectivity alone is drawn then
+            logging.warning("Bond orders not assigned for charge %s: %s", charge, e)
+            return None
+
+    def _update_notice(self, frame, bond_orders_failed):
+        """Say in the player what is not shown as in the file."""
+        notes = []
+        dummies = {sym for sym in frame["symbols"] if element_symbol(sym) == "*"}
+        unknown = sorted(dummies - {"*"})
+        if unknown:
+            more = ", ..." if len(unknown) > 8 else ""
+            notes.append(
+                "Unknown labels shown as dummy atoms (*): "
+                + ", ".join(unknown[:8])
+                + more
+            )
+        if bond_orders_failed and dummies:
+            notes.append("All bonds are single: no bond orders with dummy atoms.")
+        elif bond_orders_failed:
+            notes.append(
+                "All bonds are single: no bond orders found for charge "
+                f"{self.spin_charge.value()}.\n"
+                "Check the charge. Radicals and many metals are not supported."
+            )
+        self.lbl_notice.setText("\n".join(notes))
 
     def _build_frame_mol(self, frame):
         """Build a standalone RDKit Mol (atoms, conformer, estimated bonds) for one frame."""
@@ -436,6 +561,7 @@ class AnimatedXYZPlayer(QDialog):
                 # Assuming topology (atom count/order) hasn't changed
                 conf = self.base_mol.GetConformer()
                 coords = frame["coords"]
+                bond_orders_failed = False
 
                 # Dynamic Bonds: Reconstruct Mol from scratch to ensure topology refresh
                 if self.chk_dynamic_bonds.isChecked() and rdDetermineBonds:
@@ -445,15 +571,11 @@ class AnimatedXYZPlayer(QDialog):
                         if new_mol:
                             # Re-add bonds using rdDetermineBonds
                             rdDetermineBonds.DetermineConnectivity(new_mol)
-                            try:
-                                rdDetermineBonds.DetermineBondOrders(new_mol)
-                            except Exception as _e:
-                                logging.warning(
-                                    "[animated_xyz_giffer.py:373] silenced: %s", _e
-                                )
+                            ordered = self._with_bond_orders(new_mol)
+                            bond_orders_failed = ordered is None
 
                             # Use this new mol for display
-                            display_mol = new_mol
+                            display_mol = new_mol if ordered is None else ordered
                         else:
                             # Fallback to coordinate update if XYZ block fails
                             display_mol = self._static_frame_mol(frame, conf)
@@ -497,6 +619,7 @@ class AnimatedXYZPlayer(QDialog):
                 self.context.current_molecule = display_mol
                 # Update frame comment/title if possible
                 self.lbl_comment.setText(frame.get("comment", ""))
+                self._update_notice(frame, bond_orders_failed)
                 if "comment" in frame:
                     self.context.show_status_message(
                         f"Frame {self.current_frame_idx + 1}/{len(self.frames)}: {frame['comment']}"
@@ -766,6 +889,7 @@ class AnimatedXYZPlayer(QDialog):
 
         self.lbl_file.setText("No file loaded")
         self.lbl_comment.setText("")
+        self.lbl_notice.setText("")
         self.lbl_status.setText("Frame: 0 / 0")
         self.setWindowTitle("Animated XYZ Player")
 
