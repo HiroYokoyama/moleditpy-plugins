@@ -3665,7 +3665,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "CFOUR Input Generator",
-    "version": "0.1.1",
+    "version": "0.1.2",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_cfour_input_generator",
@@ -3677,9 +3677,9 @@
     "dependencies": [
       "PySide6-Essentials"
     ],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_cfour_input_generator/releases/download/v0.1.1/cfour_input_generator_0.1.1.zip",
-    "lastUpdated": "2026-12-16",
-    "sha256": "bed11f90e264049ef394f1334f0c2e4521f586acbf08bc79f8e075cac0e67f50",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_cfour_input_generator/releases/download/v0.1.2/cfour_input_generator_0.1.2.zip",
+    "lastUpdated": "2026-12-23",
+    "sha256": "36d7823bb485a5c904eeb1d6d3fd91b783fc2981118fcbeb0bc6bbd1423dd527",
     "firstAppeared": "2026-11-28",
     "supported_python_version": ">=3.9",
     "supported_os": [
