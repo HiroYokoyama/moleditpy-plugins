@@ -3480,11 +3480,11 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "Molden Analyzer",
-    "version": "1.2.4",
+    "version": "1.3.0",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_molden_analyzer",
-    "description": "Analyzer for Molden files (.molden, .molden.input, .mold) from ORCA, Psi4, PySCF, Molpro, xtb and others. Draws molecular orbitals, animates vibrational modes and steps through optimization geometries.",
+    "description": "Analyzer for Molden files (.molden, .molden.input, .mold) from ORCA, Psi4, PySCF, Molpro, xtb and others. Draws molecular orbitals, the electron density and the electrostatic potential (ESP), animates vibrational modes and steps through optimization geometries.",
     "tags": [
       "Analysis",
       "DFT",
@@ -3496,9 +3496,9 @@
       "matplotlib",
       "Pillow"
     ],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_molden_analyzer/releases/download/v1.2.4/molden_analyzer_1.2.4.zip",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_molden_analyzer/releases/download/v1.3.0/molden_analyzer_1.3.0.zip",
     "lastUpdated": "2026-12-25",
-    "sha256": "cdd94acb67c6e9ee062abef51e28452caaf240145835679023953c43c7a12094",
+    "sha256": "25259e0674f94b48f60dc2054ac2650bad1174eeb8319e53c2476445703d317e",
     "firstAppeared": "2026-11-28",
     "supported_python_version": ">=3.9",
     "supported_os": [
