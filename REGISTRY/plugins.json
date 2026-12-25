@@ -3236,7 +3236,7 @@
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "Large System Viewer",
     "version": "1.2.2",
-    "author": "HiroYokoyama",
+    "author": "HiroYokoyama, 13ray0914",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_large_system_viewer",
     "description": "Fast display of large systems: proteins (ribbons), solvated MD boxes and multi-frame PDB/GRO/XYZ/SDF trajectories with playback, periodic boxes and a Large System (Fast) 3D style. Other plugins can add trajectory readers and follow the open files through the moleditpy_trajectory API.",
