@@ -324,6 +324,30 @@ class TestRunPlugin:
         ctx.clear_canvas.assert_called_once_with(push_to_undo=False)
         io_manager.estimate_bonds_from_distances.assert_called_once()
 
+    @pytest.mark.parametrize("answer", [True, False])
+    def test_unsaved_changes_are_asked_about(self, qapp, patch_exec, answer):
+        """Regression: the document was replaced without a question."""
+        ctx = MagicMock()
+        mw = _real_mw(MagicMock())
+        mw.state_manager = MagicMock()
+        mw.state_manager.check_unsaved_changes.return_value = answer
+        mw.set_current_file_path = MagicMock()
+        ctx.get_main_window.return_value = mw
+        ctx.get_setting.side_effect = lambda key, default=None: (
+            True if key == "skip_chemistry_checks" else default
+        )
+
+        def script(dialog):
+            dialog.text_edit.setPlainText("C 0 0 0")
+            _click(dialog, "Load")
+
+        patch_exec(script)
+        _paste_xyz.run_plugin(ctx)
+        mw.state_manager.check_unsaved_changes.assert_called_once_with()
+        assert ctx.clear_canvas.called is answer
+        # Ctrl+S must not write the pasted molecule over the file open before.
+        assert mw.set_current_file_path.called is answer
+
     def test_skip_checks_without_io_manager(self, qapp, patch_exec):
         ctx = MagicMock()
         ctx.get_main_window.return_value = _real_mw()  # no io_manager attr

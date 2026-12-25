@@ -16,7 +16,7 @@ from PySide6.QtGui import QFont, QColor, QSyntaxHighlighter, QTextCharFormat, QT
 from PySide6.QtCore import Qt, QRegularExpression, Signal
 import rdkit.Chem as Chem
 
-PLUGIN_VERSION = "2026.10.19"
+PLUGIN_VERSION = "2026.12.26"
 PLUGIN_SUPPORTED_MOLEDITPY_VERSION = ">=5.0.0, <6.0.0"
 PLUGIN_AUTHOR = "HiroYokoyama"
 PLUGIN_DESCRIPTION = "An interactive Python interpreter embedded in the application. Allows runtime script execution with access to the MainWindow (mw) and current molecule (mol)."
@@ -261,10 +261,15 @@ class PythonConsoleDialog(QDialog):
         return self.context.current_molecule
 
     def append_output(self, text, color=None):
+        """Add *text* as it is: read as HTML, "<console>" and indentation vanished."""
+        text_format = QTextCharFormat()
         if color:
-            self.output_area.append(f"<span style='color: {color};'>{text}</span>")
-        else:
-            self.output_area.append(text)
+            text_format.setForeground(QColor(color))
+        cursor = QTextCursor(self.output_area.document())
+        cursor.movePosition(QTextCursor.MoveOperation.End)
+        if not self.output_area.document().isEmpty():
+            cursor.insertBlock()
+        cursor.insertText(text, text_format)
 
     def run_code(self):
         command = self.input_area.toPlainText()
@@ -307,7 +312,7 @@ class PythonConsoleDialog(QDialog):
         err_str = stderr_capture.getvalue()
 
         if out_str:
-            self.output_area.append(out_str.strip())
+            self.append_output(out_str.strip("\n"))
         if err_str:
             self.append_output(err_str.strip(), color="#FF5252")
 

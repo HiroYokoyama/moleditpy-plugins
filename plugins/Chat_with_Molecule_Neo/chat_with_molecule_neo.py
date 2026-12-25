@@ -3,7 +3,7 @@
 
 
 PLUGIN_NAME = "Chat with Molecule Neo (Gemini)"
-PLUGIN_VERSION = "2026.10.22"
+PLUGIN_VERSION = "2026.12.26"
 PLUGIN_SUPPORTED_MOLEDITPY_VERSION = ">=5.0.0, <6.0.0"
 PLUGIN_AUTHOR = "HiroYokoyama"
 PLUGIN_DESCRIPTION = "Chat with Google Gemini about the current molecule. Automatically injects SMILES context. (Neo Version)"
@@ -1421,7 +1421,7 @@ class ChatMoleculeWindow(QDialog):
         if not HAS_GENAI:
             self.append_message(
                 "System",
-                "Error: 'google-generativeai' library is not installed.",
+                "Error: 'google-genai' library is not installed.",
                 "red",
             )
             self.txt_input.setEnabled(False)

@@ -169,6 +169,20 @@ class TestBondColorizerWindow:
         win.get_selection_from_viewer()
         assert win.le_atom_pairs.text() == "0-1"
 
+    def test_typed_pairs_stay_until_the_selection_changes(self, win):
+        """Regression: the timer replaced them once the field lost the focus."""
+        mol = MagicMock()
+        mol.GetBonds.return_value = [FakeBond(0, 0, 1), FakeBond(1, 1, 2)]
+        win.context.current_molecule = mol
+        win.context.get_selected_atom_indices.return_value = {0, 1}
+        win._auto_update_selection()
+        win.le_atom_pairs.setText("1-2")
+        win._auto_update_selection()
+        assert win.le_atom_pairs.text() == "1-2"
+        win.context.get_selected_atom_indices.return_value = set()
+        win._auto_update_selection()
+        assert win.le_atom_pairs.text() == ""
+
     def test_close_stops_timer_and_unregisters(self, win):
         win.close()
         assert not win.sel_timer.isActive()

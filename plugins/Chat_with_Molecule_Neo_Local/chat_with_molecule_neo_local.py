@@ -3,7 +3,7 @@
 
 
 PLUGIN_NAME = "Chat with Molecule Neo (Local)"
-PLUGIN_VERSION = "2026.10.22"
+PLUGIN_VERSION = "2026.12.26"
 PLUGIN_SUPPORTED_MOLEDITPY_VERSION = ">=5.0.0, <6.0.0"
 PLUGIN_AUTHOR = "HiroYokoyama"
 PLUGIN_DESCRIPTION = "Chat with local LLM about the current molecule. Automatically injects SMILES context. (Neo Version)"
@@ -1165,7 +1165,7 @@ class ChatMoleculeWindow(QDialog):
 
         # OLD: disable_pubchem = not self.chk_enable_pubchem.isChecked()
         # NEW: Check SAVED settings, not current checkbox state
-        disable_pubchem = self.settings.get("disable_pubchem", False)
+        disable_pubchem = self.settings.get("disable_pubchem", True)
 
         notice_color = "gray"
         privacy_text = ""
@@ -2100,7 +2100,7 @@ class ChatMoleculeWindow(QDialog):
     def get_molecule_name(self, allow_fetch=False):
         """Try to resolve name from current InChIKey using PubChemResolver (Async if allow_fetch=True)"""
         # User Option: Disable PubChem
-        if self.settings.get("disable_pubchem", False):
+        if self.settings.get("disable_pubchem", True):
             return None
 
         if not self.last_inchikey or not PubChemResolver:
@@ -3541,7 +3541,7 @@ class ChatMoleculeWindow(QDialog):
             # NAME Resolution
             mol_name = self.get_molecule_name(allow_fetch=False)  # Check cache
             # Fix: respect disable_pubchem setting
-            disable_pubchem = self.settings.get("disable_pubchem", False)
+            disable_pubchem = self.settings.get("disable_pubchem", True)
             if (
                 not mol_name
                 and self.last_inchikey

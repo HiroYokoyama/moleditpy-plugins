@@ -14,7 +14,7 @@ import logging
 
 # Plugin Metadata
 PLUGIN_NAME = "Bond Colorizer"
-PLUGIN_VERSION = "2026.10.19"
+PLUGIN_VERSION = "2026.12.26"
 PLUGIN_SUPPORTED_MOLEDITPY_VERSION = ">=5.0.0, <6.0.0"
 PLUGIN_AUTHOR = "HiroYokoyama"
 PLUGIN_DESCRIPTION = "Select bonds by index or atom pair in the 3D viewer and apply color."
@@ -31,6 +31,7 @@ class BondColorizerWindow(QDialog):
         super().__init__(parent=context.get_main_window())
         self.context = context
         self._torn_down = False
+        self._synced_text = ""  # what the viewer selection last put in the field
         self._restore_measurement_mode = False
         self._restore_edit_mode = False
         self._forced_measurement_mode = False
@@ -211,8 +212,12 @@ class BondColorizerWindow(QDialog):
 
             sorted_pairs = sorted(pairs)
             new_text = ",".join(f"{a}-{b}" for a, b in sorted_pairs)
-            if self.le_atom_pairs.text() != new_text:
-                self.le_atom_pairs.setText(new_text)
+            # Follow the viewer only when its selection changes; otherwise typed
+            # pairs were replaced as soon as the field lost the focus.
+            if new_text != self._synced_text:
+                self._synced_text = new_text
+                if self.le_atom_pairs.text() != new_text:
+                    self.le_atom_pairs.setText(new_text)
         except Exception as _e:
             logging.warning("[bond_colorizer] selection sync silenced: %s", _e)
 
@@ -326,6 +331,7 @@ class BondColorizerWindow(QDialog):
             self.context.refresh_3d_view()
             self.le_bond_ids.clear()
             self.le_atom_pairs.clear()
+            self._synced_text = ""
         except Exception as e:
             QMessageBox.critical(self, "Error", f"Failed to reset colors: {e}")
 
@@ -423,6 +429,7 @@ def initialize(context):
         if win:
             win.le_bond_ids.clear()
             win.le_atom_pairs.clear()
+            win._synced_text = ""
 
     context.register_save_handler(save_handler)
     context.register_load_handler(load_handler)

@@ -351,13 +351,13 @@ class TestConsoleRunCode:
         fn = _run_code_fn()
         s = _console_self("print(21 * 2)")
         fn(s)
-        s.output_area.append.assert_any_call("42")
+        assert ("42", None) in s.outputs
 
     def test_expression_result_echoed_in_single_mode(self):
         fn = _run_code_fn()
         s = _console_self("1 + 1")
         fn(s)
-        s.output_area.append.assert_any_call("2")
+        assert ("2", None) in s.outputs
 
     # code.InteractiveInterpreter routes the traceback through sys.excepthook,
     # which pytest-qt's exception capture would report as a Qt-loop error.
@@ -379,7 +379,7 @@ class TestConsoleRunCode:
         fn = _run_code_fn()
         s = _console_self("a = 6\nprint(a * 7)")
         fn(s)
-        s.output_area.append.assert_any_call("42")
+        assert ("42", None) in s.outputs
 
     def test_command_stored_in_history(self):
         fn = _run_code_fn()

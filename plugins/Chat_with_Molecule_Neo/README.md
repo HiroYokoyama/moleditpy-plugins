@@ -55,7 +55,7 @@ This plugin leverages industry-standard computational chemistry libraries:
 This plugin requires Python 3.10+ and the following dependencies:
 
 ```bash
-pip install google-generativeai markdown matplotlib rdkit
+pip install google-genai markdown matplotlib rdkit
 ```
 
 

@@ -265,6 +265,7 @@ class TestRunPluginCancelKeepsCanvas:
                 "_build_rwmol": MagicMock(),
                 "_resolve_mol_with_charge": MagicMock(return_value=resolved_mol),
                 "_host_setting": PASTE_XYZ_MOD._host_setting,
+                "_detach_file": PASTE_XYZ_MOD._detach_file,
                 "_elements_without_valence": lambda mol: [],
                 "rdDetermineBonds": MagicMock(),
                 "logging": __import__("logging"),
