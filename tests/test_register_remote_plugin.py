@@ -821,3 +821,61 @@ def test_default_python_spec_matches_the_intra_repo_default():
 
     assert register_remote_plugin.DEFAULT_PYTHON_SPEC == ">=3.10"
     assert register_remote_plugin.DEFAULT_PYTHON_SPEC == update_intra_repo_metadata.DEFAULT_PYTHON_SPEC
+
+
+# ---------------------------------------------------------------------------
+# Co-authors: PLUGIN_AUTHOR = "Owner, CoAuthor, ..."
+# ---------------------------------------------------------------------------
+
+def test_split_authors_drops_spaces_and_empty_parts():
+    split = register_remote_plugin.split_authors
+    assert split("OwnerName") == ["OwnerName"]
+    assert split(" OwnerName ,  CoAuthorOne,CoAuthorTwo , ") == [
+        "OwnerName", "CoAuthorOne", "CoAuthorTwo"
+    ]
+    assert split(" , ") == []
+
+
+def _run_registration_with_author(author, mock_extract, mock_urlopen, mock_exit):
+    content = b"mock content"
+    mock_response = MagicMock()
+    mock_response.read.return_value = content
+    mock_urlopen.return_value.__enter__.return_value = mock_response
+    mock_extract.return_value = {
+        "name": "Third Party Plugin",
+        "version": "1.0.0",
+        "author": author,
+        "description": "Some description",
+    }
+    test_args = [
+        "scripts/register_remote_plugin.py",
+        "https://github.com/ThirdParty/some_plugin/releases/download/v1.0.0/plugin.py",
+        "--expected-sha256", hashlib.sha256(content).hexdigest(),
+        "--supported-version", "3.*",
+        "--dry-run",
+    ]
+    with patch('sys.argv', test_args):
+        register_remote_plugin.main()
+    return [c[0][0] for c in mock_exit.call_args_list if c[0]]
+
+
+@patch('sys.exit')
+@patch('urllib.request.urlopen')
+@patch('register_remote_plugin.extract_metadata_from_file')
+@patch('builtins.open', new_callable=mock_open, read_data="[]")
+def test_co_authors_after_the_owner_are_accepted(mock_file, mock_extract, mock_urlopen, mock_exit):
+    exits = _run_registration_with_author(
+        "ThirdParty, CoAuthorExample", mock_extract, mock_urlopen, mock_exit
+    )
+    assert 1 not in exits
+
+
+@patch('sys.exit')
+@patch('urllib.request.urlopen')
+@patch('register_remote_plugin.extract_metadata_from_file')
+@patch('builtins.open', new_callable=mock_open, read_data="[]")
+def test_owner_listed_second_is_rejected(mock_file, mock_extract, mock_urlopen, mock_exit):
+    exits = _run_registration_with_author(
+        "CoAuthorExample, ThirdParty", mock_extract, mock_urlopen, mock_exit
+    )
+    assert 1 in exits

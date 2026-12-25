@@ -49,6 +49,14 @@ VALID_OS = ("Windows", "macOS", "Linux", "WSL")
 DEFAULT_OS_LIST = ["Windows", "macOS", "Linux", "WSL"]
 
 
+def split_authors(value: str) -> list[str]:
+    """Names in PLUGIN_AUTHOR: the repository owner first, then any co-authors.
+
+    Co-authors are separated by commas; empty parts and surrounding spaces are dropped.
+    """
+    return [part.strip() for part in str(value).split(",") if part.strip()]
+
+
 def canonicalize_os_list(items) -> list:
     """Map arbitrary OS spellings onto VALID_OS, dropping unknown tokens."""
     if isinstance(items, str):
@@ -431,9 +439,11 @@ def main():
         print("Error: Strict Validation Failed: PLUGIN_AUTHOR constant is missing from the plugin source code.", file=sys.stderr)
         sys.exit(1)
         
-    if code_author.strip().lower() != owner.lower():
+    # PLUGIN_AUTHOR may list co-authors after the owner, comma-separated.
+    authors = split_authors(code_author)
+    if not authors or authors[0].lower() != owner.lower():
         print(
-            f"Error: Strict Consistency Failed: PLUGIN_AUTHOR ('{code_author}') "
+            f"Error: Strict Consistency Failed: the first name in PLUGIN_AUTHOR ('{code_author}') "
             f"must match the GitHub username from the Release URL ('{owner}').",
             file=sys.stderr
         )

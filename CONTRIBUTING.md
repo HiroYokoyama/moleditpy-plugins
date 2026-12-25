@@ -41,7 +41,7 @@ A plugin should define its metadata constants and an `initialize` function:
 ```python
 PLUGIN_NAME = "My Plugin"
 PLUGIN_VERSION = "1.0.0"
-PLUGIN_AUTHOR = "YourGitHubUsername"                  # Must match your GitHub username
+PLUGIN_AUTHOR = "YourGitHubUsername"                  # Must start with your GitHub username; co-authors may follow: "YourGitHubUsername, CoAuthorUsername"
 PLUGIN_LICENSE = "LGPL-3.0-or-later"                  # Your plugin's actual license; SPDX identifier/expression
 PLUGIN_DESCRIPTION = "Brief description of what the plugin does."
 PLUGIN_SUPPORTED_MOLEDITPY_VERSION = ">=5.0.0, <6.0.0"  # Parsed automatically by script
@@ -203,7 +203,7 @@ To ensure the safety and integrity of the MoleditPy ecosystem, the following pol
 2.  **No Autonomous AI Submissions**: Direct pushes or automated registry updates by autonomous AI agents (e.g., **OpenClaw**) are strictly prohibited.
 3.  **Mandatory Registration Request**: All contributions must be submitted via a **GitHub Issue** using the registration template. Direct Pull Requests to edit the registry file bypass our security validations and will be closed.
 4.  **Registry Access**: The application's **Plugin Installer** will only provide access to plugins that have passed this verification process.
-5.  **Repository Ownership**: All registered remote plugins must be hosted in the contributor's own GitHub repository. The repository owner name parsed from the release URL must match the `PLUGIN_AUTHOR` constant declared in the plugin's source code.
+5.  **Repository Ownership**: All registered remote plugins must be hosted in the contributor's own GitHub repository. The repository owner name parsed from the release URL must match the first name in the `PLUGIN_AUTHOR` constant declared in the plugin's source code. Co-authors may follow it, separated by commas (`PLUGIN_AUTHOR = "OwnerUsername, CoAuthorUsername"`); the Explorer links each name to its GitHub profile.
 6.  **Maintainer Plugin Deprecation**: If a new, more powerful external plugin is contributed by the community, the maintainer (`HiroYokoyama`) will deprecate and hide their own corresponding official plugin (by setting its `"visible"` flag to `false` in the registry) in favor of the superior community alternative.
 
 

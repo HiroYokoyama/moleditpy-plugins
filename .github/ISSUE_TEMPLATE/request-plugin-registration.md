@@ -25,7 +25,7 @@ Please provide the details below to request the registration of a new plugin or 
 ### 3. GitHub Repository
 Link to the public GitHub repository hosting the plugin source code:
 * **Repository URL:** `https://github.com/<owner>/<repo>`
-  *(The repository owner must match your GitHub username and the `PLUGIN_AUTHOR` metadata constant.)*
+  *(The repository owner must match your GitHub username and the first name in the `PLUGIN_AUTHOR` metadata constant.)*
 
 ### 4. Plugin Description & Overview
 Provide a brief description of the plugin and the scientific workflow or problem it solves (should match `PLUGIN_DESCRIPTION` in code):
@@ -67,7 +67,7 @@ Please declare both `PLUGIN_SUPPORTED_MOLEDITPY_VERSION` and `PLUGIN_SUPPORTED_P
    * **Required constants:**
      * `PLUGIN_NAME = "..."`
      * `PLUGIN_VERSION = "..."` (must match the release tag version, e.g. `1.2.0`)
-     * `PLUGIN_AUTHOR = "..."` (must match your GitHub username / repository owner)
+     * `PLUGIN_AUTHOR = "..."` (must start with your GitHub username / repository owner; co-authors may follow, comma-separated)
      * `PLUGIN_DESCRIPTION = "..."` (brief summary of functionality)
      * `PLUGIN_SUPPORTED_MOLEDITPY_VERSION = "..."` (e.g. `>=5.0.0, <6.0.0`)
      * `PLUGIN_SUPPORTED_PYTHON_VERSION = "..."` (e.g. `>=3.10`)
