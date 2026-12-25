@@ -1691,7 +1691,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "Reaction Sketcher",
-    "version": "4.1.0",
+    "version": "4.1.1",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "description": "Adds 2D reaction drawing tools (Arrows, Plus, Text) with a dedicated toolbar.",
@@ -1704,10 +1704,10 @@
       "rdkit",
       "PySide6-Essentials"
     ],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_reaction_sketcher_plugin/releases/download/v4.1.0/reaction_sketcher_4.1.0.zip",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_reaction_sketcher_plugin/releases/download/v4.1.1/reaction_sketcher_4.1.1.zip",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_reaction_sketcher_plugin",
-    "lastUpdated": "2026-12-16",
-    "sha256": "2a47f9bc56ef2fec787ec5186b02c2eb05e52d19a914fee3943aed3308d970bc",
+    "lastUpdated": "2026-12-25",
+    "sha256": "a276b10cf4ebf28f2bf34e22e53544c5c8b701987954e14b93b505aa4c2fed68",
     "firstAppeared": "2026-02-08",
     "supported_python_version": ">=3.9",
     "supported_os": [
