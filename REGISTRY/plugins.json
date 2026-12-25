@@ -1996,7 +1996,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "DECIMER Image Importer",
-    "version": "2.0.2",
+    "version": "2.0.3",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "description": "Import chemical structures from PNG/JPG/JPEG images using the DECIMER deep learning model (SMILES prediction from chemical structure drawings).",
@@ -2008,10 +2008,10 @@
       "DECIMER",
       "Pillow"
     ],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_DECIMER_plugin/releases/download/v2.0.2/decimer_plugin_2.0.2.zip",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_DECIMER_plugin/releases/download/v2.0.3/decimer_plugin_2.0.3.zip",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_DECIMER_plugin",
-    "lastUpdated": "2026-10-21",
-    "sha256": "129facc80d860e8753b921a564c58b1aa9cb1509c559784980dc8f9bcf290e2a",
+    "lastUpdated": "2026-12-25",
+    "sha256": "1b6dd4eaa1beaf2718c727163d58409cdcc5b123fbbb1b8ceb9e747ef2990e6a",
     "firstAppeared": "2026-07-01",
     "supported_python_version": ">=3.9, <3.15",
     "supported_os": [
