@@ -809,6 +809,7 @@
     </footer>
 
     <script src="license.js"></script>
+    <script src="authors.js"></script>
     <script>
         // Bump on every change to this page.
         const EXPLORER_VERSION = "2026.11.30";
@@ -891,7 +892,7 @@
                             <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
                             <circle cx="12" cy="7" r="4"></circle>
                         </svg>
-                        <a href="${plugin.authorUrl}" target="_blank">${plugin.author}</a>
+                        <span>${renderAuthors(plugin.author, plugin.authorUrl)}</span>
                     </span>
                 </div>
                 <p class="plugin-desc">${plugin.description}</p>
@@ -1037,8 +1038,10 @@
             // multi-word values work (e.g. name:ORCA Input Generator Pro).
             const fielded = trimmed.match(/^(name|author):\s*(.*)$/i);
             if (fielded) {
-                const fieldValue = fielded[1].toLowerCase() === 'name' ? plugin.name : plugin.author;
-                return matchField(fieldValue, fielded[2]);
+                if (fielded[1].toLowerCase() === 'author') {
+                    return matchesAuthor(plugin.author, fielded[2]);
+                }
+                return matchField(plugin.name, fielded[2]);
             }
 
             const osText = Array.isArray(plugin.supported_os) ? plugin.supported_os.join(' ') : '';
