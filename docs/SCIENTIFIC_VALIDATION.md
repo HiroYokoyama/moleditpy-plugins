@@ -1,11 +1,67 @@
-# Scientific numerical validation — 2026-10-23
+# Scientific numerical validation
+
+First record 2026-10-23, updated 2026-12-25.
 
 This records bounded, independent numerical checks across the result-display
 plugins. Passing these checks is not a proof for every method, basis, file
 variant, or calculation. Tests use synthetic molecules or existing public
 fixtures; no private calculation data are included.
 
-## Independent references
+## Comparison with the quantum chemistry programs (2026-12)
+
+The values the result analyzers compute themselves, from the basis set and the
+orbital coefficients in the output, are compared with files written by the
+programs' own tools for the same job. The jobs were run for this purpose with
+ORCA 6.1.1 and 7.0.0, Gaussian 16 and GAMESS 2024 R2. The outputs are part of
+the test suites, and the comparisons run in CI.
+
+### Molecular orbitals
+
+Limits are those the tests enforce; measured differences are smaller.
+
+| Plugin | Reference | Scope | Limit (relative L2) |
+| --- | --- | --- | --- |
+| ORCA Result Analyzer 6.5.6 | `orca_plot` cubes | Ni(CO)4 with f and g functions on Ni; triplet CH2 (UKS); HI with an effective core potential; water with h and i functions | 1.5e-5 for Ni(CO)4, 5e-6 for CH2 and HI, on the exact grid; 2e-4 for the others |
+| Gaussian Result Analyzer 2.5.7 | `cubegen` cubes | def2-QZVP; Cartesian 6D/10F and mixed shells; triplet CH2; HI with an effective core potential; h and i functions; from the checkpoint and from the log | 5e-6 from a checkpoint and 5e-5 from a log, on the exact grid; 5e-4 with h and i functions |
+| Molden Analyzer 1.2.4 | `orca_plot` and PySCF cubes | Molden files of `orca_2mkl` and PySCF, spherical and Cartesian, up to i functions | 2e-4 with h and i functions |
+| GAMESS Result Analyzer 2.5.5 | PySCF orbitals of the same jobs, orbitals punched by GAMESS | cc-pVQZ, open shell, effective core potential; h and i functions by orthonormality only | see the test files |
+
+In all four, the orbitals read from an output are orthonormal in the analytic
+overlap of the rebuilt basis set. This check fails when a component has the
+wrong sign, order or normalisation.
+
+### Densities, potentials and spectra
+
+| Plugin | Quantity | Reference | Largest difference |
+| --- | --- | --- | --- |
+| ORCA | Electron density | `%plots` cubes, 11 systems in both versions | 1.3e-4 relative, above 1e-3 e/Bohr³ |
+| ORCA | Spin density | the same, 4 systems | 3.4e-5 e/Bohr³ |
+| ORCA | Electrostatic potential | `orca_vpot`, 1,728 points, 5 systems | 8e-6 a.u.; median 1e-6 a.u. |
+| ORCA | Absorption and VCD spectra | `orca_mapspc`, every point | 3e-4 of the highest band |
+| Gaussian | Electron density | `cubegen FDensity`, 6 molecules | 1.5e-5 relative from a checkpoint, 4.4e-5 from a log |
+| Gaussian | Spin density | `cubegen FSpin`, 3 molecules | 1.8e-6 a.u. from a checkpoint, 6.9e-6 from a log |
+| Gaussian | Electrostatic potential | `cubegen Potential`, 6 molecules | 6.5e-5 a.u. from a checkpoint, 8.3e-5 from a log, both close to a nucleus |
+| Gaussian | Natural transition orbitals | `cubegen MO`, `AMO` and `BMO` | 4.9e-7 a.u. |
+| GAMESS | Electron density | `$ELDENS` grid, 6 molecules | 1.0e-5 relative |
+| GAMESS | Spin density | orbital densities punched by GAMESS, 2 molecules | 6.9e-6 a.u. |
+| GAMESS | Electrostatic potential | `$ELPOT` grid, 6 molecules | 1.5e-4 a.u. close to a nucleus; median below 3e-6 |
+
+The systems include a transition metal, effective core potentials, open shells
+and ROHF. The remaining differences come from the number of digits the programs
+print. Absorption curves in physical units (ε) of all three, and the CD curves
+(Δε) of ORCA and Gaussian, agree with curves computed from the physical
+constants alone (CODATA 2018) within 0.03 % of the maximum.
+
+### Errors these comparisons found
+
+- ORCA Result Analyzer up to 5.5.2: f(±3), g(±3) and g(±4) had the wrong sign,
+  because ORCA defines them with the opposite one. Fixed in 5.6.0. Up to 3.11.1
+  the f and g functions also had the wrong shape. The checks of October used
+  analytic functions, which cannot show a sign convention of the program.
+
+The changelog of each plugin lists the other errors, with the versions affected.
+
+## Independent references (2026-10)
 
 | Plugin / test file | Reference and scope | Result |
 | --- | --- | --- |
@@ -38,16 +94,21 @@ SciPy harmonic API used by Python 3.9 environments.
 
 ## Precision and remaining limits
 
-- ORCA's legacy d(+2) coefficient uses `0.866025` rather than `sqrt(3)/2`.
-  The measured maximum relative amplitude error was 4.663e-7 and squared-norm
-  error 9.326e-7. The tolerances explicitly allow that approximation.
+- The d(+2) coefficient was `0.866025` instead of `sqrt(3)/2` in October. The
+  result analyzers now use the exact value.
+- Basis functions beyond i (l = 7 and higher) are refused, not drawn.
+- The comparisons cover the listed programs, versions and jobs. Other versions
+  may print their results differently.
+- The density of states has no counterpart in ORCA. Its integral is compared
+  with the number of levels and of electrons.
+- After MP2 or coupled cluster, the densities and potentials are those of the
+  reference orbitals.
 - ORCA trajectory parsing retains the later nine-decimal `Current Energy`
   summary. It can differ from the twelve-decimal FINAL line by at most about
   5e-10 Eh; the public-fixture check allows 5.1e-10 Eh.
 - Stored benzene Cubes were generated by MoleditPy. They are regression
-  fixtures, not independent ORCA-exported MO references. The independent MO
-  anchors here are analytic functions and SciPy, not real open-shell ORCA Cube
-  exports. High-l/ECP and all basis conventions are not comprehensively covered.
+  fixtures, not independent references. The cubes written by the programs, listed
+  above, are.
 - NMR checks validate the implemented first-order spectrum model, not empirical
   chemical-shift/J prediction accuracy or second-order spin effects.
 - PySCF is unavailable in this Windows environment. Three real-calculation
@@ -60,7 +121,7 @@ SciPy harmonic API used by Python 3.9 environments.
   Cube output uses atomic units. Some readers retain an older Bohr constant;
   coordinate tolerances allow its approximately 7.2e-8 relative difference.
 
-## Full local checks
+## Full local checks (2026-10)
 
 Collection unit and GUI suites ran separately with combined coverage:
 **3,058 passed / 123 skipped** and **3,378 passed / 57 skipped** respectively.
