@@ -879,3 +879,18 @@ def test_owner_listed_second_is_rejected(mock_file, mock_extract, mock_urlopen, 
         "CoAuthorExample, ThirdParty", mock_extract, mock_urlopen, mock_exit
     )
     assert 1 in exits
+
+
+@patch('sys.exit')
+@patch('urllib.request.urlopen')
+@patch('register_remote_plugin.extract_metadata_from_file')
+@patch('builtins.open', new_callable=mock_open, read_data=_CURATED_ENTRY)
+def test_update_takes_co_authors_from_code(mock_file, mock_extract, mock_urlopen, mock_exit):
+    # The curated entry has no co-author; a release that adds one updates it.
+    entry = _run_update_dry(mock_extract, mock_urlopen, {
+        "name": "Some Plugin",
+        "version": "1.1.0",
+        "author": "HiroYokoyama, CoAuthorExample",
+        "description": "Old wording.",
+    })
+    assert entry["author"] == "HiroYokoyama, CoAuthorExample"
