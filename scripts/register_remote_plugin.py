@@ -534,7 +534,7 @@ def main():
         if args.visible is not None:
             existing_entry["visible"] = args.visible.lower() == "true"
 
-        # Name, description and tags follow the code on every version bump, so a
+        # Name, description, author and tags follow the code on every version bump, so a
         # release is the one way to change them -- no separate metadata request.
         # --tags only applies when the code declares no PLUGIN_TAGS.
         if meta.get("tags"):
@@ -545,6 +545,10 @@ def main():
             existing_entry["name"] = meta["name"].strip()
         if meta.get("description"):
             existing_entry["description"] = meta["description"].strip()
+        # The author line follows the code too (its first name was checked against
+        # the repository owner above), so co-authors can be added in a release.
+        if meta.get("author"):
+            existing_entry["author"] = meta["author"].strip()
 
         # Dependencies are not curated: they are a fact about the release, and a
         # plugin that gains one had no way to say so before this.
