@@ -2229,7 +2229,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "Auto Rotator",
-    "version": "2.0.2",
+    "version": "2.0.3",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_auto_rotator",
@@ -2242,9 +2242,9 @@
       "PySide6-Essentials",
       "numpy"
     ],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_auto_rotator/releases/download/v2.0.2/auto_rotator.py",
-    "lastUpdated": "2026-12-16",
-    "sha256": "7917f204f21d30394982fb8e658367d52b16a3552a52f44a19ddb87fe77b6cca",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_auto_rotator/releases/download/v2.0.3/auto_rotator.py",
+    "lastUpdated": "2026-12-25",
+    "sha256": "a3c59b8bfbb06d65927f624273cfc835db6e2d15cf24875ae45254e08798331c",
     "firstAppeared": "2026-07-22",
     "supported_python_version": ">=3.9",
     "supported_os": [
