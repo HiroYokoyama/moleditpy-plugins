@@ -1504,7 +1504,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "NMR Predictor (nmrshiftdb2)",
-    "version": "4.1.0",
+    "version": "4.1.1",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "description": "Estimate 1H and 13C NMR shifts from local solvent-filtered reference data using Python and RDKit.",
@@ -1518,10 +1518,10 @@
       "matplotlib",
       "PySide6-Essentials"
     ],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_nmr_predicator_nmrshiftdb2/releases/download/v4.1.0/nmr_predicator_nmrshiftdb2_4.1.0.zip",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_nmr_predicator_nmrshiftdb2/releases/download/v4.1.1/nmr_predicator_nmrshiftdb2_4.1.1.zip",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_nmr_predicator_nmrshiftdb2",
-    "lastUpdated": "2026-12-23",
-    "sha256": "5229a6f3fb079f213f51e9d2fb230ae308c849c562b41715e3eb5f05baf65ac1",
+    "lastUpdated": "2026-12-25",
+    "sha256": "d4dfd9216e6f0502567bb1a811705cbc709612520b0b0012e35b7bdf48c9d9c3",
     "firstAppeared": "2026-01-29",
     "supported_python_version": ">=3.9",
     "supported_os": [
