@@ -26,7 +26,7 @@ except ImportError:
     rdDetermineBonds = None
 
 PLUGIN_NAME = "Paste XYZ"
-PLUGIN_VERSION = "2026.12.24"
+PLUGIN_VERSION = "2026.12.26"
 PLUGIN_CATEGORY = "File"
 PLUGIN_SUPPORTED_MOLEDITPY_VERSION = ">=5.0.0, <6.0.0"
 PLUGIN_AUTHOR = "HiroYokoyama"
@@ -320,6 +320,14 @@ def _resolve_mol_with_charge(rwmol, context, mw) -> "Chem.Mol | None":
             context.show_status_message("Bond determination failed for that charge — try again.", 3000)
 
 
+def _detach_file(mw, state) -> None:
+    """Forget the open file, so that Ctrl+S does not write the pasted molecule over it."""
+    if hasattr(mw, "set_current_file_path"):
+        mw.set_current_file_path(None)
+    if state is not None:
+        state.update_window_title()
+
+
 def run_plugin(context) -> None:
     mw = context.get_main_window()
     if Chem is None:
@@ -403,6 +411,12 @@ def run_plugin(context) -> None:
         if final_mol is None:
             return
 
+        # Ask as File > Open does; asked last, so that a cancelled paste or
+        # charge prompt never saves anything.
+        state = getattr(mw, "state_manager", None)
+        if state is not None and state.check_unsaved_changes() is False:
+            return
+
         # Clear only once a molecule is resolved: cancelling the charge
         # prompt must not wipe the user's current document.
         context.clear_canvas(push_to_undo=False)
@@ -411,6 +425,7 @@ def run_plugin(context) -> None:
         if manager is not None:
             manager.constraints_3d = []
         context.current_molecule = final_mol
+        _detach_file(mw, state)
         context.push_undo_checkpoint()
         context.check_chemistry_problems()
         context.refresh_ui()

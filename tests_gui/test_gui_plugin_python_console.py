@@ -314,6 +314,20 @@ class TestRunCode:
         d.run_code()
         assert "'mol' is None" in d.output_area.toPlainText()
 
+    @pytest.mark.parametrize("color", [None, "#FF5252"])
+    def test_output_is_shown_as_typed(self, qapp, color):
+        """Regression: read as HTML, "<console>" and the indentation vanished."""
+        d = self._dlg()
+        text = 'File "<console>", line 1\n    a < b & c <b>x</b>'
+        d.append_output(text, color=color)
+        assert d.output_area.toPlainText().endswith("\n" + text)
+
+    def test_first_line_of_printed_text_keeps_its_indent(self, qapp):
+        d = self._dlg()
+        d.input_area.setPlainText("print('  1  <H>')")
+        d.run_code()
+        assert d.output_area.toPlainText().endswith("\n  1  <H>")
+
     def test_append_output_with_color(self, qapp):
         d = self._dlg()
         d.append_output("colored", color="#FF0000")

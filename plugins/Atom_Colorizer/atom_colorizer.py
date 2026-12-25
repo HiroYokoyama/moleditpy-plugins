@@ -25,7 +25,7 @@ except ImportError:
 
 # Plugin Metadata
 PLUGIN_NAME = "Atom Colorizer"
-PLUGIN_VERSION = "2026.10.19"
+PLUGIN_VERSION = "2026.12.26"
 PLUGIN_SUPPORTED_MOLEDITPY_VERSION = ">=5.0.0, <6.0.0"
 PLUGIN_AUTHOR = "HiroYokoyama"
 PLUGIN_DESCRIPTION = "Select atoms in the 3D viewer and apply color."
@@ -42,6 +42,7 @@ class AtomColorizerWindow(QDialog):
         super().__init__(parent=context.get_main_window())
         self.context = context
         self._torn_down = False
+        self._synced_text = ""  # what the viewer selection last put in the field
         self._restore_measurement_mode = False
         self._restore_edit_mode = False
         self._forced_measurement_mode = False
@@ -206,8 +207,12 @@ class AtomColorizerWindow(QDialog):
 
             sorted_indices = sorted(int(i) for i in indices)
             new_text = ",".join(map(str, sorted_indices))
-            if self.le_indices.text() != new_text:
-                self.le_indices.setText(new_text)
+            # Follow the viewer only when its selection changes; otherwise typed
+            # indices were replaced as soon as the field lost the focus.
+            if new_text != self._synced_text:
+                self._synced_text = new_text
+                if self.le_indices.text() != new_text:
+                    self.le_indices.setText(new_text)
         except Exception as _e:
             logging.warning("[atom_colorizer] selection sync silenced: %s", _e)
 
@@ -367,6 +372,7 @@ def initialize(context):
         win = context.get_window("main_panel")
         if win:
             win.le_indices.clear()
+            win._synced_text = ""
 
     context.register_save_handler(save_handler)
     context.register_load_handler(load_handler)

@@ -1281,12 +1281,22 @@ class TestMoleculeName:
         win.last_inchikey = None
         assert win.get_molecule_name() is None
 
+    def test_nothing_is_fetched_before_settings_are_saved(self, win):
+        """Regression: the box looked unchecked, yet PubChem was asked."""
+        win.settings.pop("disable_pubchem", None)
+        win.last_inchikey = "KEY1"
+        win.thread_pool = MagicMock()
+        assert win.get_molecule_name(allow_fetch=True) is None
+        win.thread_pool.start.assert_not_called()
+
     def test_cache_hit(self, win):
+        win.settings["disable_pubchem"] = False
         win.last_inchikey = "KEY1"
         win._name_cache = {"KEY1": "Ethanol"}
         assert win.get_molecule_name() == "Ethanol"
 
     def test_allow_fetch_starts_worker(self, win, monkeypatch):
+        win.settings["disable_pubchem"] = False
         win.last_inchikey = "KEY1"
         win.thread_pool = MagicMock()
         result = win.get_molecule_name(allow_fetch=True)
@@ -2216,8 +2226,27 @@ class TestSendMessageWithMoleculeContext:
         assert w.pending_context_msg is None  # cleared after being sent
         w.destroy()
 
+    def test_name_not_resolved_before_settings_are_saved(self, qapp, monkeypatch):
+        w = _build_window(monkeypatch)
+        w.settings.pop("disable_pubchem", None)
+        w.client = MagicMock()
+        w.chat_history_state = [{"role": "system", "content": "SYS"}]
+        w.last_inchikey = "KEY1"
+        w.get_current_molecule_smiles = lambda: ("CCO", None)
+        monkeypatch.setattr(w, "_ensure_main_window_3d_conversion", MagicMock())
+        resolve = MagicMock(return_value=("Ethanol", None))
+        monkeypatch.setattr(
+            _mod.PubChemResolver, "resolve_inchikey_to_name", staticmethod(resolve)
+        )
+        w.client.chat.completions.create.return_value = [_make_openai_chunk("OK")]
+        w.txt_input.setPlainText("hello")
+        w.send_message()
+        resolve.assert_not_called()
+        w.destroy()
+
     def test_name_resolution_attempted_when_unknown(self, qapp, monkeypatch):
         w = _build_window(monkeypatch)
+        w.settings["disable_pubchem"] = False
         w.client = MagicMock()
         w.chat_history_state = [{"role": "system", "content": "SYS"}]
         w.last_inchikey = "KEY1"

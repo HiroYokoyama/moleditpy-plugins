@@ -192,6 +192,17 @@ class TestSelectionSyncAndClose:
         win._auto_update_selection()
         assert win.le_indices.text() == "1,3"
 
+    def test_typed_indices_stay_until_the_selection_changes(self, win):
+        """Regression: the timer replaced them once the field lost the focus."""
+        win.context.get_selected_atom_indices.return_value = [1]
+        win._auto_update_selection()
+        win.le_indices.setText("4,5")
+        win._auto_update_selection()
+        assert win.le_indices.text() == "4,5"
+        win.context.get_selected_atom_indices.return_value = [2]
+        win._auto_update_selection()
+        assert win.le_indices.text() == "2"
+
     def test_selection_sync_error_is_silenced(self, win):
         win.context.get_selected_atom_indices.side_effect = RuntimeError("boom")
         win.le_indices.setText("keep")
