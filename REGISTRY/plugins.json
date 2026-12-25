@@ -3979,7 +3979,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "NMR 2D Predictor (nmrshiftdb2)",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_nmr_2d_predictor_nmrshiftdb2",
@@ -3990,9 +3990,9 @@
       "Analysis"
     ],
     "dependencies": [],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_nmr_2d_predictor_nmrshiftdb2/releases/download/v0.1.0/nmr_2d_predictor_nmrshiftdb2_0.1.0.zip",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_nmr_2d_predictor_nmrshiftdb2/releases/download/v0.1.1/nmr_2d_predictor_nmrshiftdb2_0.1.1.zip",
     "lastUpdated": "2026-12-25",
-    "sha256": "73fb85277cf2c413d91f113bbbedcb898cd0c3d738a594277cfbb8c7762ba7e7",
+    "sha256": "10fdd49fc198ee03bf695c5cf136cfa6adef57ab9115e946a833c9d6d7e1cb48",
     "firstAppeared": "2026-12-25",
     "supported_python_version": ">=3.10",
     "supported_os": [
