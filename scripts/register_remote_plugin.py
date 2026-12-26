@@ -22,6 +22,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
+from app_dependencies import drop_app_dependencies
 from qt_dependency_metadata import normalize_inherited_qt_dependencies
 from license_metadata import resolve_license
 
@@ -677,6 +678,7 @@ def main():
     )
     if meta.get("dependencies") is None:
         normalize_inherited_qt_dependencies(target_entry)
+    drop_app_dependencies(plugins)
 
     if args.dry_run:
         print("[Dry Run] Verification complete. Skipping writing modifications to registry.")

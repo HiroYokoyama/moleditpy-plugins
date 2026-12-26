@@ -140,7 +140,7 @@ The `REGISTRY/plugins.json` file is the registry that the application uses to di
 - `projectUrl`: URL to the plugin's source code repository.
 - `description`: A clear, concise description.
 - `tags`: Array of categories (e.g., `["Analysis", "Visualization"]`).
-- `dependencies`: Array of required Python packages. Supports standard PEP-508 version constraints (e.g. `numpy>=1.20`, `rdkit>=2022.03,<2023.0`, or `rdkit~=2022.03.1`). Listing a library without any version constraint (e.g. just `numpy` or `rdkit`) is also fully supported.
+- `dependencies`: Array of required Python packages. Supports standard PEP-508 version constraints (e.g. `numpy>=1.20`, `rdkit>=2022.03,<2023.0`, or `rdkit~=2022.03.1`). A library without any version constraint (e.g. just `matplotlib`) is also fully supported. Packages MoleditPy itself always installs (`numpy`, `rdkit`, `pyvista`, `pyvistaqt`, `PySide6-Essentials`) are left out when the registry is written, unless they carry a version constraint.
 - `optional_dependencies`: Optional array, same format, for packages that enable **extra features** but are not needed for the plugin to run. Omit the field entirely when there are none. A missing optional package is shown as "Not installed" in the Plugin Installer and never blocks or warns during installation, so anything the plugin cannot start without belongs in `dependencies` instead.
 - `downloadUrl`: 
     - For external: `https://github.com/.../my_plugin.zip`

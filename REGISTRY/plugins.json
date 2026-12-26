@@ -66,9 +66,7 @@
     "tags": [
       "Optimization"
     ],
-    "dependencies": [
-      "rdkit"
-    ],
+    "dependencies": [],
     "downloadUrl": "../plugins/All-Trans_Optimizer/all-trans_optimizer.py",
     "lastUpdated": "2026-12-24",
     "sha256": "1980dc95dcae633a0a25355ed6a8398968e05769c6a8ec2881c5cf169d25b54f",
@@ -142,9 +140,7 @@
     "tags": [
       "Optimization"
     ],
-    "dependencies": [
-      "rdkit"
-    ],
+    "dependencies": [],
     "downloadUrl": "../plugins/Complex_Molecule_Untangler/complex_molecule_untangler.py",
     "lastUpdated": "2026-12-24",
     "sha256": "b3dab92b2f27390bcfb000b10637da4268f7d407e9c099342cda084addef2b8b",
@@ -170,9 +166,7 @@
     "tags": [
       "Optimization"
     ],
-    "dependencies": [
-      "rdkit"
-    ],
+    "dependencies": [],
     "downloadUrl": "../plugins/Conformational_Search/conf_search.py",
     "lastUpdated": "2026-12-24",
     "sha256": "0baabe64aadbb0e433988917c07508ce32cf264b133eb46d5dbb56e872793170",
@@ -198,11 +192,7 @@
     "tags": [
       "File"
     ],
-    "dependencies": [
-      "rdkit",
-      "pyvista",
-      "numpy"
-    ],
+    "dependencies": [],
     "downloadUrl": "../plugins/Cube_File_Viewer/cube_viewer.py",
     "lastUpdated": "2026-12-24",
     "sha256": "4dffd8cfebf9649393843f4e235d0da29c319ba1d2fde84002cefc17400c47ac",
@@ -304,8 +294,7 @@
       "Utility"
     ],
     "dependencies": [
-      "requests",
-      "rdkit"
+      "requests"
     ],
     "downloadUrl": "../plugins/PubChem_Name_Ressolver/pubchem_ressolver.py",
     "lastUpdated": "2026-12-24",
@@ -332,10 +321,7 @@
     "tags": [
       "Utility"
     ],
-    "dependencies": [
-      "rdkit",
-      "PySide6-Essentials"
-    ],
+    "dependencies": [],
     "downloadUrl": "../plugins/Python_Console/console.py",
     "lastUpdated": "2026-12-26",
     "sha256": "7820130a2838f7662b635ac3a333098a09f4f4ee88864b365a460f7fed932c5b",
@@ -362,11 +348,7 @@
       "Utility",
       "Visualization"
     ],
-    "dependencies": [
-      "numpy",
-      "pyvista",
-      "PySide6-Essentials"
-    ],
+    "dependencies": [],
     "downloadUrl": "../plugins/Atom_Colorizer/atom_colorizer.py",
     "lastUpdated": "2026-12-26",
     "sha256": "cdaabd79f825e04daa461ef5e4ed6dcfd64c8c170aaa059f1aec78130ac3bd88",
@@ -393,11 +375,7 @@
       "Utility",
       "Visualization"
     ],
-    "dependencies": [
-      "numpy",
-      "pyvista",
-      "PySide6-Essentials"
-    ],
+    "dependencies": [],
     "downloadUrl": "../plugins/Bond_Colorizer/bond_colorizer.py",
     "lastUpdated": "2026-12-26",
     "sha256": "811ddfdab28a5100043cbe57ddb138689eea9ef336199e02af540fd0143e1065",
@@ -423,9 +401,7 @@
     "tags": [
       "Visualization"
     ],
-    "dependencies": [
-      "PySide6-Essentials"
-    ],
+    "dependencies": [],
     "downloadUrl": "../plugins/Dark_Mode_Theme/dark_mode_plugin.py",
     "lastUpdated": "2026-10-30",
     "sha256": "28fc961cc28b26ed0900476f6741cec94f8c6fe54ab1af2f36c6921f17a77bb2",
@@ -474,11 +450,7 @@
     "tags": [
       "Visualization"
     ],
-    "dependencies": [
-      "pyvista",
-      "numpy",
-      "PySide6-Essentials"
-    ],
+    "dependencies": [],
     "downloadUrl": "../plugins/VDW_Radii_Overlay/vdw_radii_overlay.py",
     "lastUpdated": "2026-10-19",
     "sha256": "7f746d709fed14f25ba64d00785da29ab549ce09791009a3f454264e3f4aee5d",
@@ -505,12 +477,7 @@
       "Analysis",
       "File"
     ],
-    "dependencies": [
-      "numpy",
-      "pyvista",
-      "PySide6-Essentials",
-      "rdkit"
-    ],
+    "dependencies": [],
     "downloadUrl": "../plugins/Mapped_Cube_Viewer/mapped_cube_viewer.py",
     "lastUpdated": "2026-12-24",
     "sha256": "02080d145e07adeb02d1119d601c1e9d84b34e9b04452159f04c0d65a2e80177",
@@ -590,11 +557,7 @@
     "tags": [
       "Analysis"
     ],
-    "dependencies": [
-      "rdkit",
-      "numpy",
-      "PySide6-Essentials"
-    ],
+    "dependencies": [],
     "downloadUrl": "../plugins/MS_Spectrum_Simulation_Neo/ms_spectrum_neo.py",
     "lastUpdated": "2026-12-24",
     "sha256": "086928855f93389003ca19597f01c6ddbcf589ecb5ef9c455a083dd5fc78beac",
@@ -620,10 +583,7 @@
     "tags": [
       "Analysis"
     ],
-    "dependencies": [
-      "rdkit",
-      "PySide6-Essentials"
-    ],
+    "dependencies": [],
     "downloadUrl": "../plugins/Elemental_Analysis/elemental_analysis.py",
     "lastUpdated": "2026-12-24",
     "sha256": "0c96f86523d0ad1bfb5adff8d07714358ff369f8716b25a04f6250e204d834c1",
@@ -763,9 +723,7 @@
     "tags": [
       "Utility"
     ],
-    "dependencies": [
-      "PySide6-Essentials"
-    ],
+    "dependencies": [],
     "downloadUrl": "../plugins/Plugin_Installer/plugin_installer.py",
     "lastUpdated": "2026-12-16",
     "sha256": "557e40873771632235408a6b8173ef7ccf6af3e490d51c0b6ce5f98886f78126",
@@ -817,8 +775,6 @@
     ],
     "dependencies": [
       "google-genai",
-      "rdkit",
-      "PySide6-Essentials",
       "markdown",
       "matplotlib"
     ],
@@ -847,10 +803,7 @@
     "tags": [
       "Utility"
     ],
-    "dependencies": [
-      "rdkit",
-      "PySide6-Essentials"
-    ],
+    "dependencies": [],
     "downloadUrl": "../plugins/PubChem_Structure_Identifier/pubchem_structure_identifier.py",
     "lastUpdated": "2026-12-24",
     "sha256": "f7e9e199b0de20d711e0dd0ccd7fdcb948175d68c8cc1bebcca9aa135725d90d",
@@ -878,8 +831,6 @@
     ],
     "dependencies": [
       "openai",
-      "rdkit",
-      "PySide6-Essentials",
       "markdown",
       "matplotlib"
     ],
@@ -910,8 +861,6 @@
     ],
     "dependencies": [
       "openai",
-      "rdkit",
-      "PySide6-Essentials",
       "markdown",
       "matplotlib"
     ],
@@ -941,8 +890,6 @@
       "Analysis"
     ],
     "dependencies": [
-      "rdkit",
-      "PySide6-Essentials",
       "pymatgen"
     ],
     "downloadUrl": "../plugins/Symmetry_Analyzer/symmetry_analyzer.py",
@@ -971,11 +918,7 @@
       "Utility",
       "Visualization"
     ],
-    "dependencies": [
-      "numpy",
-      "PySide6-Essentials",
-      "pyvista"
-    ],
+    "dependencies": [],
     "downloadUrl": "../plugins/Vector_Viewer/vector_viewer.py",
     "lastUpdated": "2026-12-24",
     "sha256": "58ac14aa758d706bb16c2c0a9cb08a09fdadecc13a07238d15d4d0870fee9755",
@@ -1002,10 +945,7 @@
       "DFT",
       "Generator"
     ],
-    "dependencies": [
-      "rdkit",
-      "PySide6-Essentials"
-    ],
+    "dependencies": [],
     "downloadUrl": "../plugins/Mopac_Input_Generator/mopac_input_generator.py",
     "lastUpdated": "2026-12-24",
     "sha256": "9073a530c87a6d41913734da862568349b0a631175f4f19e4d051512cacb2141",
@@ -1064,10 +1004,7 @@
       "Generator",
       "Utility"
     ],
-    "dependencies": [
-      "rdkit",
-      "PySide6-Essentials"
-    ],
+    "dependencies": [],
     "downloadUrl": "../plugins/PySCF_Input_Generator/pyscf_input_generator.py",
     "lastUpdated": "2026-12-24",
     "sha256": "71f225ecd88c6e13c382948c0d4129254d771498c3332cf89e6bf34e1cb7637a",
@@ -1094,10 +1031,7 @@
       "DFT",
       "Generator"
     ],
-    "dependencies": [
-      "rdkit",
-      "PySide6-Essentials"
-    ],
+    "dependencies": [],
     "downloadUrl": "../plugins/Psi4_Input_Generator/psi4_input_generator.py",
     "lastUpdated": "2026-12-24",
     "sha256": "fb4e090edfb31217fb3135c474cb23a95304146b8d5dc0258230a53b0dbadeed",
@@ -1124,10 +1058,7 @@
       "Analysis",
       "Visualization"
     ],
-    "dependencies": [
-      "rdkit",
-      "PySide6-Essentials"
-    ],
+    "dependencies": [],
     "downloadUrl": "../plugins/Molecule_Comparator/molecule_comparator.py",
     "lastUpdated": "2026-12-24",
     "sha256": "323e50d3b82a9f2535681fb28e4dfbd74455880196b478d923c3b719e98835d8",
@@ -1154,10 +1085,7 @@
       "DFT",
       "Generator"
     ],
-    "dependencies": [
-      "rdkit",
-      "PySide6-Essentials"
-    ],
+    "dependencies": [],
     "downloadUrl": "../plugins/NWChem_Input_Generator/nwchem_input_generator.py",
     "lastUpdated": "2026-12-24",
     "sha256": "c03d10ff2c634c660308a1994504d65545fb45a702d4adc9a020aaf3288ddd60",
@@ -1184,10 +1112,7 @@
       "Utility",
       "Visualization"
     ],
-    "dependencies": [
-      "rdkit",
-      "PySide6-Essentials"
-    ],
+    "dependencies": [],
     "downloadUrl": "../plugins/XYZ_Editor/xyz_editor.py",
     "lastUpdated": "2026-12-24",
     "sha256": "e825dadfe1093ca1c5fd5bbc3c1db803b27e32af99c8fd94b0305c5d196ca60b",
@@ -1234,8 +1159,7 @@
     ],
     "dependencies": [
       "pyscf",
-      "geometric",
-      "numpy"
+      "geometric"
     ],
     "optional_dependencies": [
       "pyscf-dispersion",
@@ -1297,9 +1221,7 @@
       "File",
       "Utility"
     ],
-    "dependencies": [
-      "rdkit"
-    ],
+    "dependencies": [],
     "downloadUrl": "../plugins/Paste_from_ChemDraw/paste_chemdraw.py",
     "lastUpdated": "2026-12-24",
     "sha256": "9c8215391fc925c90306937b52bd47fc82513b385ecd76fe2eb1b5a3a272b608",
@@ -1322,10 +1244,7 @@
     "tags": [
       "Analysis"
     ],
-    "dependencies": [
-      "rdkit",
-      "PySide6-Essentials"
-    ],
+    "dependencies": [],
     "downloadUrl": "../plugins/Compound_Info_Report/compound_info_report.py",
     "lastUpdated": "2026-12-24",
     "sha256": "5d847bf9fabd0077bd21d7b3058fcd70b27199dbaf170e7ae6b0f6a3045231b6",
@@ -1417,9 +1336,7 @@
     "tags": [
       "Utility"
     ],
-    "dependencies": [
-      "PySide6-Essentials"
-    ],
+    "dependencies": [],
     "downloadUrl": "../plugins/Settings_Saver/settings_saver.py",
     "lastUpdated": "2026-10-19",
     "sha256": "2a81adbe8b01ef9084372fb14d6841ab3d20c23f44c7afc7f5b1e70125a5fc9d",
@@ -1445,10 +1362,7 @@
     "tags": [
       "Utility"
     ],
-    "dependencies": [
-      "rdkit",
-      "PySide6-Essentials"
-    ],
+    "dependencies": [],
     "downloadUrl": "../plugins/Structural_Updater/structural_updater.py",
     "lastUpdated": "2026-12-24",
     "sha256": "27917a3e7054aca7b3ec4d2e1f4e31970570d715a345d4c33adb4bfd0b2b691f",
@@ -1477,8 +1391,6 @@
       "File"
     ],
     "dependencies": [
-      "rdkit",
-      "PySide6-Essentials",
       "matplotlib",
       "Pillow"
     ],
@@ -1512,11 +1424,7 @@
       "Analysis"
     ],
     "dependencies": [
-      "rdkit",
-      "pyvista",
-      "numpy",
-      "matplotlib",
-      "PySide6-Essentials"
+      "matplotlib"
     ],
     "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_nmr_predicator_nmrshiftdb2/releases/download/v4.2.0/nmr_predicator_nmrshiftdb2_4.2.0.zip",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_nmr_predicator_nmrshiftdb2",
@@ -1545,12 +1453,7 @@
       "File",
       "Visualization"
     ],
-    "dependencies": [
-      "rdkit",
-      "pyvista",
-      "numpy",
-      "PySide6-Essentials"
-    ],
+    "dependencies": [],
     "downloadUrl": "../plugins/Cube_File_Viewer_Advanced/cube_viewer_advanced.py",
     "lastUpdated": "2026-12-24",
     "sha256": "92fb88627ba780a69a9eb5224eba04257e44dd8b9e8bc3013bd38ec4dcfb1308",
@@ -1576,11 +1479,7 @@
     "tags": [
       "Visualization"
     ],
-    "dependencies": [
-      "pyvista",
-      "PySide6-Essentials",
-      "numpy"
-    ],
+    "dependencies": [],
     "downloadUrl": "../plugins/Advanced_Rendering/advanced_rendering.py",
     "lastUpdated": "2026-10-19",
     "sha256": "72ad8336decc30f468eb7cf010d54c8e12c0f197f5299d67d603298024cfb5ea",
@@ -1607,10 +1506,7 @@
       "Utility",
       "Visualization"
     ],
-    "dependencies": [
-      "pyvista",
-      "PySide6-Essentials"
-    ],
+    "dependencies": [],
     "downloadUrl": "../plugins/High_Resolution_Imager/high_res_imager.py",
     "lastUpdated": "2026-12-24",
     "sha256": "d39f5b9babcf78742202a742a87ce8377c28f32054278f1fc58a9352ed6aae83",
@@ -1637,11 +1533,7 @@
       "File",
       "Visualization"
     ],
-    "dependencies": [
-      "rdkit",
-      "numpy",
-      "PySide6-Essentials"
-    ],
+    "dependencies": [],
     "downloadUrl": "../plugins/Blender_Export/blender_export.py",
     "lastUpdated": "2026-12-24",
     "sha256": "0d0c856f8193e116189576aec13b20dfaaca1efd4dfe6c74467460756db98cbb",
@@ -1668,11 +1560,7 @@
       "File",
       "Visualization"
     ],
-    "dependencies": [
-      "rdkit",
-      "numpy",
-      "PySide6-Essentials"
-    ],
+    "dependencies": [],
     "downloadUrl": "../plugins/POV-Ray_Export/povray_export.py",
     "lastUpdated": "2026-12-24",
     "sha256": "71c5fd100a8cea61244114af91edfb0b4ff00abf0962eac0d3a53b7b5e1d0f87",
@@ -1700,10 +1588,7 @@
       "Utility",
       "Visualization"
     ],
-    "dependencies": [
-      "rdkit",
-      "PySide6-Essentials"
-    ],
+    "dependencies": [],
     "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_reaction_sketcher_plugin/releases/download/v4.1.1/reaction_sketcher_4.1.1.zip",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_reaction_sketcher_plugin",
     "lastUpdated": "2026-12-25",
@@ -1760,11 +1645,7 @@
       "File",
       "Visualization"
     ],
-    "dependencies": [
-      "rdkit",
-      "PySide6-Essentials",
-      "numpy"
-    ],
+    "dependencies": [],
     "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_3d-molecule-on-2d/releases/download/v4.0.2/3d_molecule_on_2d.py",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_3d-molecule-on-2d",
     "lastUpdated": "2026-10-25",
@@ -1792,10 +1673,7 @@
       "DFT",
       "Generator"
     ],
-    "dependencies": [
-      "rdkit",
-      "PySide6-Essentials"
-    ],
+    "dependencies": [],
     "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_orca_input_generator_pro/releases/download/v4.4.4/orca_input_generator_pro_4.4.4.zip",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_orca_input_generator_pro",
     "lastUpdated": "2026-12-23",
@@ -1823,10 +1701,7 @@
       "Analysis",
       "DFT"
     ],
-    "dependencies": [
-      "rdkit",
-      "PySide6-Essentials"
-    ],
+    "dependencies": [],
     "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_nics_placer/releases/download/v3.0.1/nics_placer_3.0.1.zip",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_nics_placer",
     "lastUpdated": "2026-12-23",
@@ -1882,11 +1757,7 @@
       "File"
     ],
     "dependencies": [
-      "numpy",
-      "pymatgen",
-      "PySide6-Essentials",
-      "pyvista",
-      "rdkit"
+      "pymatgen"
     ],
     "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_cif_viewer/releases/download/v2.1.6/cif_viewer_2.1.6.zip",
     "lastUpdated": "2026-12-23",
@@ -1915,8 +1786,6 @@
       "File"
     ],
     "dependencies": [
-      "pyvista",
-      "PySide6-Essentials",
       "Pillow"
     ],
     "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_rotation_giffer/releases/download/v2.0.2/rotation_giffer.py",
@@ -1945,7 +1814,6 @@
       "DFT"
     ],
     "dependencies": [
-      "numpy",
       "scipy"
     ],
     "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_strain_homodesmotic_reaction_generator/releases/download/v0.12.2/strain_homodesmotic_reaction_generator_0.12.2.zip",
@@ -1974,10 +1842,7 @@
     "tags": [
       "Utility"
     ],
-    "dependencies": [
-      "rdkit",
-      "PySide6-Essentials"
-    ],
+    "dependencies": [],
     "downloadUrl": "../plugins/Dummy_Atom_Mode/dummy_atom_mode.py",
     "lastUpdated": "2026-12-24",
     "sha256": "2daf5a4477a1a9f4594d43ec7a1d6359521e6beeb5461e0ea99b5fb815cf4df4",
@@ -2061,10 +1926,7 @@
     "tags": [
       "Optimization"
     ],
-    "dependencies": [
-      "numpy",
-      "rdkit"
-    ],
+    "dependencies": [],
     "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_pmeff-plugin/releases/download/v2.1.0/pmeff_plugin_2.1.0.zip",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_pmeff-plugin",
     "lastUpdated": "2026-12-23",
@@ -2146,9 +2008,7 @@
     "tags": [
       "Optimization"
     ],
-    "dependencies": [
-      "rdkit"
-    ],
+    "dependencies": [],
     "downloadUrl": "../plugins/Step_Optimizer/step_optimizer.py",
     "lastUpdated": "2026-12-24",
     "sha256": "5a2b031e039593d635ad811c5d864e65e687fa8b686971fa2d573c4adfd8c90f",
@@ -2174,12 +2034,7 @@
     "tags": [
       "Utility"
     ],
-    "dependencies": [
-      "rdkit",
-      "PySide6-Essentials",
-      "pyvista",
-      "numpy"
-    ],
+    "dependencies": [],
     "downloadUrl": "../plugins/Bond_Editor/bond_editor.py",
     "lastUpdated": "2026-12-24",
     "sha256": "3fa87e882a1584b9dfc68943e4cb2207e5942fd62531c98dfd5675a6da515cc5",
@@ -2205,12 +2060,7 @@
     "tags": [
       "Utility"
     ],
-    "dependencies": [
-      "rdkit",
-      "PySide6-Essentials",
-      "pyvista",
-      "numpy"
-    ],
+    "dependencies": [],
     "downloadUrl": "../plugins/Charge_Editor/charge_editor.py",
     "lastUpdated": "2026-12-24",
     "sha256": "7cdd34aa75492292f6a8d2088389eb469ede39624f2ba3d8bb6b8703251649c4",
@@ -2237,11 +2087,7 @@
     "tags": [
       "Visualization"
     ],
-    "dependencies": [
-      "pyvista",
-      "PySide6-Essentials",
-      "numpy"
-    ],
+    "dependencies": [],
     "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_auto_rotator/releases/download/v2.0.3/auto_rotator.py",
     "lastUpdated": "2026-12-25",
     "sha256": "a3c59b8bfbb06d65927f624273cfc835db6e2d15cf24875ae45254e08798331c",
@@ -2268,11 +2114,7 @@
       "Analysis",
       "Visualization"
     ],
-    "dependencies": [
-      "PySide6-Essentials",
-      "numpy",
-      "pyvista"
-    ],
+    "dependencies": [],
     "downloadUrl": "../plugins/Orbital_Comparator/orbital_comparator.py",
     "lastUpdated": "2026-12-24",
     "sha256": "bcddd75a193d0e1697c59f9363a63e5fdfb53e2be7d9af7f09b9361f6ef23c4e",
@@ -2301,10 +2143,7 @@
       "Visualization"
     ],
     "dependencies": [
-      "PySide6-Essentials",
-      "numpy",
-      "matplotlib",
-      "pyvista"
+      "matplotlib"
     ],
     "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_orca_nics_analyzer/releases/download/v0.8.5/orca_nics_analyzer_0.8.5.zip",
     "lastUpdated": "2026-12-23",
@@ -2333,11 +2172,7 @@
       "DFT",
       "Generator"
     ],
-    "dependencies": [
-      "numpy",
-      "pyvista",
-      "rdkit"
-    ],
+    "dependencies": [],
     "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_vasp_input_generator/releases/download/v1.0.0/vasp_input_generator_1.0.0.zip",
     "lastUpdated": "2026-12-24",
     "sha256": "09894c2c65cb42ff8e113801523b0d2cf72f877b3e6ceae2bfc65135bcb737d3",
@@ -2365,11 +2200,7 @@
       "DFT",
       "Generator"
     ],
-    "dependencies": [
-      "numpy",
-      "pyvista",
-      "rdkit"
-    ],
+    "dependencies": [],
     "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_quantum_espresso_input_generator/releases/download/v1.1.1/qe_input_generator_1.1.1.zip",
     "lastUpdated": "2026-12-24",
     "sha256": "d8b87889815510ff5120307dbfd638341389e96c0e121249ec73a9e26d4bfb16",
@@ -2397,11 +2228,7 @@
       "DFT",
       "Generator"
     ],
-    "dependencies": [
-      "numpy",
-      "pyvista",
-      "rdkit"
-    ],
+    "dependencies": [],
     "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_cp2k_input_generator/releases/download/v0.14.3/cp2k_input_generator_0.14.3.zip",
     "lastUpdated": "2026-12-23",
     "sha256": "0760e43a73e92bc58ddba38c662b9ef238df7e415641cb092a727dca104cf6c2",
@@ -2428,11 +2255,7 @@
     "tags": [
       "Utility"
     ],
-    "dependencies": [
-      "numpy",
-      "pyvista",
-      "rdkit"
-    ],
+    "dependencies": [],
     "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_slab_builder/releases/download/v0.10.6/slab_builder_0.10.6.zip",
     "lastUpdated": "2026-12-23",
     "sha256": "6b7b641c8d3ebbd910c246a9cb38200294c9a4a94741f0c4b31795e79f8885eb",
@@ -2490,10 +2313,7 @@
     "tags": [
       "Utility"
     ],
-    "dependencies": [
-      "PySide6-Essentials",
-      "rdkit"
-    ],
+    "dependencies": [],
     "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_group_template/releases/download/v2.0.2/group_template_2.0.2.zip",
     "lastUpdated": "2026-12-16",
     "sha256": "b1db934286675ba4601c50299fe4c13b7cdbba561a01edd8e7488d0deeec0b74",
@@ -2550,11 +2370,7 @@
       "Visualization",
       "Utility"
     ],
-    "dependencies": [
-      "pyvista",
-      "PySide6-Essentials",
-      "numpy"
-    ],
+    "dependencies": [],
     "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_camera_position_setter/releases/download/v2.0.2/camera_position_setter.py",
     "lastUpdated": "2026-12-16",
     "sha256": "e2ba743a92374a880deb05f83f495a81e14462c711d96ef1005e633f2d11d511",
@@ -2581,10 +2397,7 @@
     "tags": [
       "Utility"
     ],
-    "dependencies": [
-      "rdkit",
-      "PySide6-Essentials"
-    ],
+    "dependencies": [],
     "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_3d_functional_group_replacer/releases/download/v2.1.3/functional_group_replacer_3d_2.1.3.zip",
     "lastUpdated": "2026-12-23",
     "sha256": "ed0435f91364e69f5b1326e0bbb0a3be6747286540cdd4c59048e29abba60b89",
@@ -2638,11 +2451,7 @@
     "tags": [
       "Visualization"
     ],
-    "dependencies": [
-      "pyvista",
-      "PySide6-Essentials",
-      "numpy"
-    ],
+    "dependencies": [],
     "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_molecule_styler/releases/download/v1.0.1/molecule_styler.py",
     "lastUpdated": "2026-12-16",
     "sha256": "c05021542e03442e14deb2ac9f43cee15281a7631d514d311849a0d31e77f6d1",
@@ -2782,11 +2591,7 @@
       "File",
       "Visualization"
     ],
-    "dependencies": [
-      "numpy",
-      "PySide6-Essentials",
-      "pyvista"
-    ],
+    "dependencies": [],
     "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_paste_3d_to_powerpoint/releases/download/v1.0.3/paste_3d_to_powerpoint_1.0.3.zip",
     "lastUpdated": "2026-12-23",
     "sha256": "956e59f0cf13dfa7141165c79d6fae04d6b2a4e896076319e45608cbd2252f92",
@@ -2814,12 +2619,7 @@
       "Analysis",
       "Visualization"
     ],
-    "dependencies": [
-      "numpy",
-      "PySide6-Essentials",
-      "pyvista",
-      "rdkit"
-    ],
+    "dependencies": [],
     "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_homa_analyzer/releases/download/v0.1.7/homa_analyzer_0.1.7.zip",
     "lastUpdated": "2026-12-23",
     "sha256": "fc40db5d1a512ea0f9dba57d9e38a809141af36c4df60dad2ba3614c93a9fe69",
@@ -2847,10 +2647,7 @@
       "File",
       "Visualization"
     ],
-    "dependencies": [
-      "rdkit",
-      "PySide6-Essentials"
-    ],
+    "dependencies": [],
     "downloadUrl": "https://github.com/borisiori/moleditpy-copy-xyz/releases/download/v2026.11.01/copy_xyz.py",
     "lastUpdated": "2026-11-01",
     "sha256": "c0af003ea5d56c8766302787e7ba0e802ef46f8cead29afe0e4a73db86120f5f",
@@ -3000,8 +2797,6 @@
       "File"
     ],
     "dependencies": [
-      "rdkit",
-      "PySide6-Essentials",
       "matplotlib",
       "Pillow"
     ],
@@ -3037,8 +2832,6 @@
       "File"
     ],
     "dependencies": [
-      "rdkit",
-      "PySide6-Essentials",
       "matplotlib",
       "Pillow"
     ],
@@ -3068,9 +2861,7 @@
     "tags": [
       "Optimization"
     ],
-    "dependencies": [
-      "PySide6-Essentials"
-    ],
+    "dependencies": [],
     "downloadUrl": "https://github.com/borisiori/moleditpy-orca-batch-runner/releases/download/v2026.11.08/orca_batch_runner.zip",
     "lastUpdated": "2026-11-09",
     "sha256": "7a5df747dfab8cf219c1c331d67c8896584c870ff2f3f2af3402069872e6ba24",
@@ -3123,10 +2914,7 @@
       "Utility",
       "Visualization"
     ],
-    "dependencies": [
-      "PySide6-Essentials",
-      "numpy"
-    ],
+    "dependencies": [],
     "downloadUrl": "https://github.com/borisiori/moleditpy-vmd-tachyon-export/releases/download/v2026.11.19/VMD-tachyon_export.py",
     "lastUpdated": "2026-11-19",
     "sha256": "07cb258da062984cd1d5277eab583e5f4f6876fec10c5f803efa440905bbc11a",
@@ -3154,11 +2942,7 @@
       "File",
       "Visualization"
     ],
-    "dependencies": [
-      "numpy",
-      "PySide6-Essentials",
-      "pyvista"
-    ],
+    "dependencies": [],
     "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_gltf_exporter/releases/download/v1.0.3/gltf_exporter_1.0.3.zip",
     "lastUpdated": "2026-12-23",
     "sha256": "1c155f827bfcfe9f64c0509a8956386f03f4117c05fcef7575a482bdb2e6a01e",
@@ -3450,14 +3234,10 @@
     "projectUrl": "https://github.com/13ray0914/Bilayer-Builder-Packmol-GUI-for-MoleditPy-",
     "description": "Build lipid bilayers with Packmol, embed proteins and small molecules, and inspect the packed structure in 3D.",
     "tags": [
-      "Calculation",
       "Visualization"
     ],
     "dependencies": [
-      "PySide6",
-      "numpy",
-      "pyvista",
-      "pyvistaqt"
+      "PySide6"
     ],
     "optional_dependencies": [
       "rdkit"
@@ -3491,8 +3271,6 @@
       "File"
     ],
     "dependencies": [
-      "rdkit",
-      "PySide6-Essentials",
       "matplotlib",
       "Pillow"
     ],
@@ -3523,9 +3301,7 @@
       "DFT",
       "Generator"
     ],
-    "dependencies": [
-      "PySide6-Essentials"
-    ],
+    "dependencies": [],
     "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_turbomole_input_generator/releases/download/v0.1.4/turbomole_input_generator_0.1.4.zip",
     "lastUpdated": "2026-12-23",
     "sha256": "ade4cb13df9406a813474144f2c75f09f5ed2c9d6246c5a42840caf14f3f4425",
@@ -3553,10 +3329,7 @@
       "DFT",
       "Generator"
     ],
-    "dependencies": [
-      "rdkit",
-      "PySide6-Essentials"
-    ],
+    "dependencies": [],
     "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_openmolcas_input_generator/releases/download/v0.1.5/openmolcas_input_generator_0.1.5.zip",
     "lastUpdated": "2026-12-23",
     "sha256": "64b7b5d7cb0c7bf519e00ee9adbc32b623f639eb753a378ecd35f0e49d93f209",
@@ -3612,9 +3385,7 @@
       "DFT",
       "Generator"
     ],
-    "dependencies": [
-      "PySide6-Essentials"
-    ],
+    "dependencies": [],
     "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_adf_input_generator/releases/download/v0.1.4/adf_input_generator_0.1.4.zip",
     "lastUpdated": "2026-12-23",
     "sha256": "3669823717461c6446be3ec176f9eb8a08c984d7fceda86ad164bff40fdeee97",
@@ -3642,11 +3413,7 @@
       "DFT",
       "Generator"
     ],
-    "dependencies": [
-      "numpy",
-      "pyvista",
-      "rdkit"
-    ],
+    "dependencies": [],
     "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_dalton_input_generator/releases/download/v0.1.4/dalton_input_generator_0.1.4.zip",
     "lastUpdated": "2026-12-23",
     "sha256": "396e4cdc648d6327d5458010a4ede7632840a79369d6a9789350de0a98843566",
@@ -3674,9 +3441,7 @@
       "DFT",
       "Generator"
     ],
-    "dependencies": [
-      "PySide6-Essentials"
-    ],
+    "dependencies": [],
     "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_cfour_input_generator/releases/download/v0.2.0/cfour_input_generator_0.2.0.zip",
     "lastUpdated": "2026-12-23",
     "sha256": "15bbff10d0aff3ce4a2c2618cecbcefd4a4a06e2d12bd87f0437f802b01cd44a",
@@ -3704,10 +3469,7 @@
       "DFT",
       "Generator"
     ],
-    "dependencies": [
-      "rdkit",
-      "PySide6-Essentials"
-    ],
+    "dependencies": [],
     "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_qchem_input_generator/releases/download/v0.1.4/qchem_input_generator_0.1.4.zip",
     "lastUpdated": "2026-12-23",
     "sha256": "d10f363e4e5aa04c78274c7e2859645b6b23256e2dd38520fef9f8546daaa4e5",
@@ -3827,7 +3589,6 @@
     ],
     "dependencies": [
       "MDAnalysis>=2.10,<3",
-      "numpy",
       "scipy",
       "matplotlib>=3.8"
     ],
@@ -3860,8 +3621,6 @@
       "File"
     ],
     "dependencies": [
-      "rdkit",
-      "PySide6-Essentials",
       "matplotlib",
       "Pillow"
     ],
@@ -3956,8 +3715,6 @@
       "File"
     ],
     "dependencies": [
-      "rdkit",
-      "PySide6-Essentials",
       "matplotlib",
       "Pillow"
     ],

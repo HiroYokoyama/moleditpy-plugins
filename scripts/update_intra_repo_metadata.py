@@ -21,6 +21,7 @@ import re
 import sys
 from pathlib import Path
 
+from app_dependencies import drop_app_dependencies, is_app_dependency
 from qt_dependency_metadata import normalize_inherited_qt_dependencies
 from license_metadata import normalize_license
 
@@ -326,9 +327,13 @@ def update_single_json(json_path: Path) -> tuple[int, int, int, int, int, int, i
         # _old/ plugins are frozen and skipped.
         if "/_old/" not in download_url:
             for key, value in infer_display_metadata_from_target(target).items():
+                if key == "dependencies" and plugin.get("visible", True):
+                    value = [dep for dep in value if not is_app_dependency(dep)]
                 if plugin.get(key) != value:
                     plugin[key] = value
                     updated_display += 1
+
+    updated_display += drop_app_dependencies(data)
 
     with json_path.open("w", encoding="utf-8", newline="\n") as f:
         f.write(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
