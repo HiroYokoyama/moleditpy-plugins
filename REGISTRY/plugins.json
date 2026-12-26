@@ -3755,6 +3755,35 @@
     "license": "GPL-3.0-only"
   },
   {
+    "id": "aim_analyzer",
+    "visible": false,
+    "supported_moleditpy_version": ">=5.0.0, <6.0.0",
+    "name": "AIM Analyzer",
+    "version": "0.1.0",
+    "author": "HiroYokoyama",
+    "authorUrl": "https://github.com/HiroYokoyama",
+    "projectUrl": "https://github.com/HiroYokoyama/moleditpy_aim_analyzer",
+    "description": "Atoms-in-molecules (QTAIM) analysis of wavefunction files (.wfn): finds the bond, ring and cage critical points of the electron density, lists their properties and draws them with the bond paths in the 3D view.",
+    "tags": [
+      "Analysis",
+      "DFT"
+    ],
+    "dependencies": [],
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_aim_analyzer/releases/download/v0.1.0/aim_analyzer_0.1.0.zip",
+    "lastUpdated": "2026-12-26",
+    "sha256": "0a25f758a478019d75ec3f8d91218ad07d9f72f8dd7a76ac0672358386621af8",
+    "firstAppeared": "2026-12-26",
+    "supported_python_version": ">=3.9",
+    "supported_os": [
+      "Windows",
+      "macOS",
+      "Linux",
+      "WSL"
+    ],
+    "license": "LGPL-3.0-or-later",
+    "migration_to": "qtaim_analyzer"
+  },
+  {
     "id": "qtaim_analyzer",
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
