@@ -3789,7 +3789,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "Multiwfn Console",
-    "version": "0.1.1",
+    "version": "0.1.2",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_multiwfn_console",
@@ -3798,9 +3798,9 @@
       "Analysis"
     ],
     "dependencies": [],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_multiwfn_console/releases/download/v0.1.1/multiwfn_console_0.1.1.zip",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_multiwfn_console/releases/download/v0.1.2/multiwfn_console_0.1.2.zip",
     "lastUpdated": "2026-12-26",
-    "sha256": "cb77a1cbbd083f0d9624aebd2a7f6db7833598161df4a88eac0017020fdd130c",
+    "sha256": "1c0238c9bbd119ae711af593a5ca79943f3d6d4e7d68073db3b60754a0d2adb5",
     "firstAppeared": "2026-12-26",
     "supported_python_version": ">=3.10",
     "supported_os": [
