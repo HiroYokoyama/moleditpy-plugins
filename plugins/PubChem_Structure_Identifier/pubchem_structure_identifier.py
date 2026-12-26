@@ -1,6 +1,6 @@
 """
 PubChem Structure Identifier Plugin (Cleaned - No SMILES)
-Resolve chemical names and fetch basic molecular properties via PubChem.
+Identify the current molecule via PubChem and show its name, formula and weight.
 """
 
 import json
@@ -22,10 +22,10 @@ from PySide6.QtCore import Qt
 
 # --- Metadata ---
 PLUGIN_NAME = "PubChem Structure Identifier"
-PLUGIN_VERSION = "2026.12.24"
+PLUGIN_VERSION = "2026.12.26"
 PLUGIN_SUPPORTED_MOLEDITPY_VERSION = ">=5.0.0, <6.0.0"
 PLUGIN_AUTHOR = "HiroYokoyama"
-PLUGIN_DESCRIPTION = "Resolve chemical names and fetch molecular properties (Name, Formula, Weight) via PubChem."
+PLUGIN_DESCRIPTION = "Identify the current molecule via PubChem and show its name, formula and weight."
 PLUGIN_ID = "pubchem_structure_identifier"
 
 try:
