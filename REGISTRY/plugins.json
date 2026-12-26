@@ -3756,7 +3756,7 @@
   },
   {
     "id": "aim_analyzer",
-    "visible": true,
+    "visible": false,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "AIM Analyzer",
     "version": "0.1.0",
@@ -3780,7 +3780,8 @@
       "Linux",
       "WSL"
     ],
-    "license": "LGPL-3.0-or-later"
+    "license": "LGPL-3.0-or-later",
+    "migration_to": "qtaim_analyzer"
   },
   {
     "id": "qtaim_analyzer",
