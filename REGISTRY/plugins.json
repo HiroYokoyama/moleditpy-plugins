@@ -3979,19 +3979,18 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "NMR 2D Predictor (nmrshiftdb2)",
-    "version": "0.1.2",
+    "version": "0.1.3",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_nmr_2d_predictor_nmrshiftdb2",
     "description": "Predict HSQC, HMBC, COSY and NOESY correlation peaks from the 3D structure, placed at nmrshiftdb2 reference shifts.",
     "tags": [
-      "NMR",
       "Analysis"
     ],
     "dependencies": [],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_nmr_2d_predictor_nmrshiftdb2/releases/download/v0.1.2/nmr_2d_predictor_nmrshiftdb2_0.1.2.zip",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_nmr_2d_predictor_nmrshiftdb2/releases/download/v0.1.3/nmr_2d_predictor_nmrshiftdb2_0.1.3.zip",
     "lastUpdated": "2026-12-26",
-    "sha256": "f15e1808381edd90e5606902aac30c5e4de7db4d82635dad2010e9abccfc9046",
+    "sha256": "ef3018a7bb240565bcfcae8562e930d8a1b6cba088ae08eeb4941d7ae4e95224",
     "firstAppeared": "2026-12-25",
     "supported_python_version": ">=3.10",
     "supported_os": [
