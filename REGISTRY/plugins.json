@@ -796,17 +796,17 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "PubChem Structure Identifier",
-    "version": "2026.12.24",
+    "version": "2026.12.27",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
-    "description": "Resolve chemical names and fetch molecular properties (Name, Formula, Weight) via PubChem.",
+    "description": "Identify the current molecule via PubChem and show its name, formula and weight.",
     "tags": [
       "Utility"
     ],
     "dependencies": [],
     "downloadUrl": "../plugins/PubChem_Structure_Identifier/pubchem_structure_identifier.py",
-    "lastUpdated": "2026-12-24",
-    "sha256": "f7e9e199b0de20d711e0dd0ccd7fdcb948175d68c8cc1bebcca9aa135725d90d",
+    "lastUpdated": "2026-12-27",
+    "sha256": "b64e3ed3f8ea96b9c33484c7ee47dc13935a14acc04c5143f948521c9307c8c8",
     "firstAppeared": "2025-12-28",
     "supported_python_version": ">=3.9",
     "supported_os": [
