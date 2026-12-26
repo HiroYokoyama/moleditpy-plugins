@@ -184,7 +184,7 @@ Some `initialize()` plugins legitimately have no menu entry:
 - `context.current_molecule` — backward-compat alias for `current_mol` (both are correct)
 - `context.get_main_window()` — host `MainWindow` (non-None when `initialize()` is called)
 - `context.get_window(key)` / `context.register_window(key, win)` — managed dialog lifecycle
-- `context.register_save_handler(fn)` / `context.register_load_handler(fn)` / `context.register_reset_handler(fn)` — session persistence
+- `context.register_save_handler(fn)` / `context.register_load_handler(fn)` / `context.register_document_reset_handler(fn)` — session persistence
 
 Full API: `python_molecular_editor/docs/PLUGIN_DEVELOPMENT_MANUAL_V5.md`
 
