@@ -174,8 +174,8 @@ plus `workflow_dispatch`. Six jobs:
    formatting and duplicate IDs or SHA-256 hashes, the registry integrity
    tests, and a re-run of `update_intra_repo_metadata.py` that fails on any
    diff.
-3. `test-plugins` — `tests/` across Python 3.9 – 3.14.
-4. `test-gui` — `tests_gui/` with real PySide6 (offscreen) across 3.9 – 3.14;
+3. `test-plugins` — `tests/` across Python 3.9 – 3.15.
+4. `test-gui` — `tests_gui/` with real PySide6 (offscreen) across 3.9 – 3.15;
    without pyvista/vtk the rendering modules skip.
 5. `test-gui-render` — those skipped modules, with pyvista/vtk installed under
    `xvfb-run`.
@@ -296,8 +296,9 @@ git push origin v2026.08.01
 
 It creates the GitHub release, titled `Up to the release of 2026.08.01` — the
 leading `v` is dropped so it matches the releases made before the prefix was
-adopted. There is no asset: this repo publishes no build artifacts, so the
-tag's source archive is the payload.
+adopted. It builds ZIPs of the package plugins from the tag, attaches them to
+the release, and publishes their URLs and checksums to the registry on `main`.
+A collection with no packaged plugin carries only the tag's source archive.
 
 | Guard | Behaviour |
 | :--- | :--- |
@@ -315,8 +316,9 @@ tag's source archive is the payload.
 release at the wrong record would file it as a new version of somebody else's
 software.
 
-Triggers on `release: published`, so section 5 chains straight into it, and on
-`workflow_dispatch` for archiving an older tag.
+A tag push archives through the `zenodo-upload` job of `release.yml`.
+`zenodo.yml` itself runs only on `workflow_dispatch`, for manual backfills and
+re-runs.
 
 | Guard | Behaviour |
 | :--- | :--- |

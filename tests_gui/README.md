@@ -25,7 +25,7 @@ python tests_gui/run_gui_tests.py -k RouteBuilder -v
 QT_QPA_PLATFORM=offscreen pytest tests_gui/ -v
 ```
 
-> **Windows note:** If both PySide6 and PySide6 are installed, use `run_gui_tests.py` — it
+> **Windows note:** If another Qt binding (such as PyQt6) is also installed, use `run_gui_tests.py` — it
 > automatically adds the correct Qt6/bin DLL directory to avoid the version conflict.
 
 ## What is tested
@@ -35,7 +35,7 @@ All registry-visible plugins and UI integrations are covered by headless GUI-tie
 Tests are laid out **one file per plugin**, mirroring `tests/test_plugin_<snake_name>.py`:
 `tests_gui/test_gui_plugin_<snake_name>.py`. Fakes/helpers shared by more than one plugin's
 tests (e.g. the rdkit-style `FakeAtom`/`FakeBond`/`FakeMol` used by both editor plugins) live
-in [`gui_test_helpers.py`](file:///e:/Research/Calculation/moleditpy/DEV_MAIN/moleditpy-plugins/tests_gui/gui_test_helpers.py) (a plain module, not collected as tests).
+in [`gui_test_helpers.py`](gui_test_helpers.py) (a plain module, not collected as tests).
 
 | Plugin | Test File | Key GUI Classes & Aspects Tested |
 |---|---|---|
@@ -85,7 +85,7 @@ in [`gui_test_helpers.py`](file:///e:/Research/Calculation/moleditpy/DEV_MAIN/mo
 | xTB Optimizer | `test_gui_plugin_xtb_optimizer.py` | `XtbOptimizerDialog`, `XtbWorker` |
 | XYZ Editor | `test_gui_plugin_xyz_editor.py` | `XYZEditorWindow` (table load/edit, duplicate & adjust-H guards, XYZ export/clipboard, close reopen-fix, `initialize()` handlers) |
 | *(cross-plugin)* | `test_gui_shared_chat_variants.py` | Shared `ChatMoleculeWindow` behavior (`append_message`, `save_settings`, `export_history`) parametrized across all three Chat Neo variants — the logic is copy-shared, so it is tested once for all three modules rather than per file |
-| *(cross-plugin)* | [`test_integration_real_context.py`](file:///e:/Research/Calculation/moleditpy/DEV_MAIN/moleditpy-plugins/tests_gui/test_integration_real_context.py) | Validates every visible plugin's `initialize()` against the real `PluginContext` API contract (menu paths, callbacks, file loaders, document states) |
+| *(cross-plugin)* | [`test_integration_real_context.py`](test_integration_real_context.py) | Validates every visible plugin's `initialize()` against the real `PluginContext` API contract (menu paths, callbacks, file loaders, document states) |
 
 ## Adding new tests
 
@@ -118,7 +118,7 @@ and PR:
 
 | Job | Python | Installs | Runs |
 |---|---|---|---|
-| `test-gui` | 3.9 – 3.14 | `PySide6`, plus `rdkit numpy pillow scipy pymatgen-core` best-effort | the whole suite; the pyvista/vtk-gated modules skip |
+| `test-gui` | 3.9 – 3.15 | `PySide6`, plus `rdkit numpy pillow scipy pymatgen-core` best-effort | the whole suite; the pyvista/vtk-gated modules skip |
 | `test-gui-render` | 3.12 | also `pyvista vtk`, under `xvfb-run` | only those gated modules |
 
 Both set `QT_QPA_PLATFORM=offscreen`.

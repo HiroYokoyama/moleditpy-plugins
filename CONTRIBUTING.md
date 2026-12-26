@@ -156,7 +156,7 @@ When adding or updating a plugin, use the following structure:
 {
   "id": "my_awesome_plugin",
   "visible": true,
-  "supported_moleditpy_version": "3.*",
+  "supported_moleditpy_version": ">=5.0.0, <6.0.0",
   "supported_python_version": ">=3.10",
   "supported_os": ["Windows", "macOS", "Linux", "WSL"],
   "name": "My Awesome Plugin",
