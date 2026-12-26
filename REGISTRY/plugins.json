@@ -3783,5 +3783,32 @@
       "WSL"
     ],
     "license": "LGPL-3.0-or-later"
+  },
+  {
+    "id": "multiwfn_console",
+    "visible": true,
+    "supported_moleditpy_version": ">=5.0.0, <6.0.0",
+    "name": "Multiwfn Console",
+    "version": "0.1.0",
+    "author": "HiroYokoyama",
+    "authorUrl": "https://github.com/HiroYokoyama",
+    "projectUrl": "https://github.com/HiroYokoyama/moleditpy_multiwfn_console",
+    "description": "Browse the menus of your installed Multiwfn as a tree, run it in a console, save the steps as recipes and open the output files in MoleditPy.",
+    "tags": [
+      "Analysis"
+    ],
+    "dependencies": [],
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_multiwfn_console/releases/download/v0.1.0/multiwfn_console_0.1.0.zip",
+    "lastUpdated": "2026-12-26",
+    "sha256": "98ab657f86bc4c1709c7fdff0cb554292f1219bc412959d7fa0ccfb2cb1727be",
+    "firstAppeared": "2026-12-26",
+    "supported_python_version": ">=3.10",
+    "supported_os": [
+      "Windows",
+      "macOS",
+      "Linux",
+      "WSL"
+    ],
+    "license": "LGPL-3.0-or-later"
   }
 ]
