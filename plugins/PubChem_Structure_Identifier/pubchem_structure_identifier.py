@@ -22,7 +22,7 @@ from PySide6.QtCore import Qt
 
 # --- Metadata ---
 PLUGIN_NAME = "PubChem Structure Identifier"
-PLUGIN_VERSION = "2026.12.26"
+PLUGIN_VERSION = "2026.12.27"
 PLUGIN_SUPPORTED_MOLEDITPY_VERSION = ">=5.0.0, <6.0.0"
 PLUGIN_AUTHOR = "HiroYokoyama"
 PLUGIN_DESCRIPTION = "Identify the current molecule via PubChem and show its name, formula and weight."
