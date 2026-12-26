@@ -1663,7 +1663,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "ORCA Input Generator Pro",
-    "version": "4.4.4",
+    "version": "4.4.5",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "description": "High-functionality setting dialog for ORCA input creation. Supports Keywords, Block Builder, and Validations.",
@@ -1672,10 +1672,10 @@
       "Generator"
     ],
     "dependencies": [],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_orca_input_generator_pro/releases/download/v4.4.4/orca_input_generator_pro_4.4.4.zip",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_orca_input_generator_pro/releases/download/v4.4.5/orca_input_generator_pro_4.4.5.zip",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_orca_input_generator_pro",
-    "lastUpdated": "2026-12-23",
-    "sha256": "7ea4397707e7ef4e3d1e6acac7921feed51856abd36c7d8e70aabd9e9a373e23",
+    "lastUpdated": "2026-12-26",
+    "sha256": "c17d52e1b1bd4357aa63e43299efa51ac2d2de50530ae48942df72c32acd08d0",
     "firstAppeared": "2026-03-21",
     "supported_python_version": ">=3.9",
     "supported_os": [
