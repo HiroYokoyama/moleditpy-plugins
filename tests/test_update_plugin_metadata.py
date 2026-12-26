@@ -66,7 +66,7 @@ def test_update_metadata_tags_and_description():
     assert "dependencies (from code)" in res["changed_fields"]
     assert plugins[0]["tags"] == ["3D", "Editing", "Chemistry"]
     assert plugins[0]["description"] == "Fresh description from code"
-    assert plugins[0]["dependencies"] == ["rdkit", "PySide6"]
+    assert plugins[0]["dependencies"] == ["PySide6"]
     # Version, URL, sha256 should remain untouched
     assert plugins[0]["version"] == "1.0.0"
     assert plugins[0]["sha256"] == "fakehash"

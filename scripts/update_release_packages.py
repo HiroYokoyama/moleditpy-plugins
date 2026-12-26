@@ -7,6 +7,8 @@ import json
 import re
 from pathlib import Path, PurePosixPath
 
+from app_dependencies import drop_app_dependencies
+
 
 def update_registry(registry_path, manifest_path, repository, tag):
     if not re.fullmatch(r"v\d{4}\.\d{2}\.\d{2}", tag):
@@ -78,6 +80,7 @@ def update_registry(registry_path, manifest_path, repository, tag):
         version = entry["version"]
         if re.fullmatch(r"\d{4}\.\d{2}\.\d{2}", version):
             entry["lastUpdated"] = version.replace(".", "-")
+    drop_app_dependencies(entries)
     with registry_path.open("w", encoding="utf-8", newline="\n") as stream:
         stream.write(json.dumps(entries, indent=2, ensure_ascii=False) + "\n")
 

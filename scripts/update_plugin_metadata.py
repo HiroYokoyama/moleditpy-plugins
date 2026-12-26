@@ -23,6 +23,7 @@ import sys
 import tempfile
 import urllib.request
 from pathlib import Path
+from app_dependencies import drop_app_dependencies, is_app_dependency
 from license_metadata import resolve_license
 
 # Import helpers from register_remote_plugin
@@ -153,6 +154,8 @@ def update_metadata_only(
 
     # 6. Dependencies (a declared empty list means "needs nothing")
     deps, src = _pick("dependencies", _code_list("dependencies"), _split(dependencies))
+    if src and existing_entry.get("visible", True):
+        deps = [dep for dep in deps if not is_app_dependency(dep)]
     if src and existing_entry.get("dependencies") != deps:
         existing_entry["dependencies"] = deps
         changed_fields.append(f"dependencies (from {src})")
@@ -192,6 +195,8 @@ def update_metadata_only(
         print(f"Updated fields for '{existing_entry.get('name')}': {', '.join(changed_fields)}")
     else:
         print("No metadata changes detected between source code / inputs and registry.")
+
+    drop_app_dependencies(plugins)
 
     if dry_run:
         print("[Dry Run] Skipping writing to registry file.")

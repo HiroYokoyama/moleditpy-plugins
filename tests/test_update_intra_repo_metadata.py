@@ -203,7 +203,7 @@ def test_sync_takes_dependencies_and_supported_os_from_code(tmp_path):
     sync.update_single_json(registry)
 
     data = json.loads(registry.read_text(encoding="utf-8"))
-    assert data[0]["dependencies"] == ["numpy", "scipy"]
+    assert data[0]["dependencies"] == ["scipy"]
     assert data[0]["supported_os"] == ["macOS", "Linux", "WSL"]
 
 
@@ -218,13 +218,15 @@ def test_sync_writes_declared_empty_dependencies(tmp_path):
 
 
 def test_sync_keeps_dependencies_the_code_does_not_declare(tmp_path):
-    registry = _write_registry(tmp_path, _entry())
+    entry = _entry()
+    entry["dependencies"] = ["numpy", "scipy"]
+    registry = _write_registry(tmp_path, entry)
     _write_plugin(tmp_path, 'PLUGIN_VERSION = "2026.01.02"\n')
 
     sync.update_single_json(registry)
 
     data = json.loads(registry.read_text(encoding="utf-8"))
-    assert data[0]["dependencies"] == ["numpy"]
+    assert data[0]["dependencies"] == ["scipy"]
 
 
 def test_default_python_spec_has_no_upper_bound():
