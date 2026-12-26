@@ -3234,7 +3234,6 @@
     "projectUrl": "https://github.com/13ray0914/Bilayer-Builder-Packmol-GUI-for-MoleditPy-",
     "description": "Build lipid bilayers with Packmol, embed proteins and small molecules, and inspect the packed structure in 3D.",
     "tags": [
-      "Calculation",
       "Visualization"
     ],
     "dependencies": [
