@@ -3781,5 +3781,35 @@
       "WSL"
     ],
     "license": "LGPL-3.0-or-later"
+  },
+  {
+    "id": "qtaim_analyzer",
+    "visible": true,
+    "supported_moleditpy_version": ">=5.0.0, <6.0.0",
+    "name": "QTAIM Analyzer",
+    "version": "0.2.0",
+    "author": "HiroYokoyama",
+    "authorUrl": "https://github.com/HiroYokoyama",
+    "projectUrl": "https://github.com/HiroYokoyama/moleditpy_qtaim_analyzer",
+    "description": "Atoms-in-molecules (QTAIM) analysis of wavefunction files (.wfn): finds the bond, ring and cage critical points of the electron density, lists their properties and draws them with the bond paths in the 3D view. 2D maps of the density and its Laplacian.",
+    "tags": [
+      "Analysis",
+      "DFT"
+    ],
+    "dependencies": [
+      "matplotlib"
+    ],
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_qtaim_analyzer/releases/download/v0.2.0/qtaim_analyzer_0.2.0.zip",
+    "lastUpdated": "2026-12-26",
+    "sha256": "599b326d9b973f5103ae28024719fc113729fb6eac45d18911868c1d7f5f5826",
+    "firstAppeared": "2026-12-26",
+    "supported_python_version": ">=3.9",
+    "supported_os": [
+      "Windows",
+      "macOS",
+      "Linux",
+      "WSL"
+    ],
+    "license": "LGPL-3.0-or-later"
   }
 ]
