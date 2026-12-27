@@ -2272,11 +2272,11 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "Job Manager",
-    "version": "3.24.8",
+    "version": "3.24.9",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_job_manager",
-    "description": "Submit calculations to remote HPC clusters over SSH, track queue status, and fetch results back into MoleditPy. Ready-made command lines for ORCA, Gaussian, CP2K, GAMESS, MOPAC, NWChem, Psi4, PySCF, Quantum ESPRESSO, VASP and xTB; job lists save as SQLite .pmejdb or legacy .pmejbs and export to CSV and reopen by drag and drop. Runs on this machine too, with no SSH; chains jobs with each scheduler's own dependency flag; and can hold a job until a chosen time. Installing paramiko adds a backend that keeps one SSH session open and can log in with a password. Optional cryptography adds authenticated Job Server destinations on localhost, private LANs or Tailscale.",
+    "description": "Submit calculations to remote hosts over SSH or run them on this machine, track the queue and fetch the results.",
     "tags": [
       "Utility"
     ],
@@ -2285,9 +2285,9 @@
       "paramiko",
       "cryptography"
     ],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_job_manager/releases/download/v3.24.8/job_manager_3.24.8.zip",
-    "lastUpdated": "2026-12-26",
-    "sha256": "d1c4a8b686ba78b8b4cb97806dd128350251d8627cc4bcd15ac7078a8392553e",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_job_manager/releases/download/v3.24.9/job_manager_3.24.9.zip",
+    "lastUpdated": "2026-12-27",
+    "sha256": "97e2920176fc678817fd7e3be7d9adb87a71927dfa560027a41f9dc3dff42d95",
     "firstAppeared": "2026-08-06",
     "supported_os": [
       "Windows",
