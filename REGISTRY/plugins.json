@@ -3810,5 +3810,33 @@
       "WSL"
     ],
     "license": "LGPL-3.0-or-later"
+  },
+  {
+    "id": "coordinate_exporter",
+    "visible": true,
+    "supported_moleditpy_version": ">=5.0.0, <6.0.0",
+    "name": "Coordinate Exporter",
+    "version": "0.1.0",
+    "author": "HiroYokoyama",
+    "authorUrl": "https://github.com/HiroYokoyama",
+    "projectUrl": "https://github.com/HiroYokoyama/moleditpy_coordinate_exporter",
+    "description": "Writes the 3D structure as Cartesian coordinates or as a Z-matrix (Gaussian, GAMESS, ORCA, MOPAC) to any text file. The atoms can be reordered first, and the columns are arranged as tags and saved as presets. Reads such files back with the same presets.",
+    "tags": [
+      "File",
+      "Utility"
+    ],
+    "dependencies": [],
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_coordinate_exporter/releases/download/v0.1.0/coordinate_exporter_0.1.0.zip",
+    "lastUpdated": "2026-12-27",
+    "sha256": "3519dcdd2ece80a308c6242f77fb84c5391ba6445f8a0ada8a80111d264d9bfe",
+    "firstAppeared": "2026-12-27",
+    "supported_python_version": ">=3.9",
+    "supported_os": [
+      "Windows",
+      "macOS",
+      "Linux",
+      "WSL"
+    ],
+    "license": "LGPL-3.0-or-later"
   }
 ]
