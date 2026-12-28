@@ -3998,19 +3998,20 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "WFN/WFX Opener",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_wfn_opener",
     "description": "Open AIM wavefunction files (.wfn, .wfx) via File > Open or drag-and-drop to display their 3D molecular geometry immediately and share the open file path with wavefunction analysis plugins (QTAIM, NCI, ESP, ELF, Fukui, IGMH).",
     "tags": [
       "File",
-      "DFT"
+      "DFT",
+      "Wavefunction"
     ],
     "dependencies": [],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_wfn_opener/releases/download/v0.1.0/wfn_opener.py",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_wfn_opener/releases/download/v0.1.1/wfn_opener.py",
     "lastUpdated": "2026-12-28",
-    "sha256": "71bf3dad34768408e54534ec3e1b094b91cd63138aab9cd4568c8795e5da7219",
+    "sha256": "442227f31987d5c401ad7ef8bfdfd0263083659684fdad6410108dc0ec459920",
     "firstAppeared": "2026-12-28",
     "supported_python_version": ">=3.9",
     "supported_os": [
