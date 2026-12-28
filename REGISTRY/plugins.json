@@ -3931,5 +3931,34 @@
       "WSL"
     ],
     "license": "LGPL-3.0-or-later"
+  },
+  {
+    "id": "fukui_analyzer",
+    "visible": true,
+    "supported_moleditpy_version": ">=5.0.0, <6.0.0",
+    "name": "Fukui Function Analyzer",
+    "version": "0.1.0",
+    "author": "HiroYokoyama",
+    "authorUrl": "https://github.com/HiroYokoyama",
+    "projectUrl": "https://github.com/HiroYokoyama/moleditpy_fukui_analyzer",
+    "description": "Fukui function (f+, f-, f0) and dual descriptor (Delta f) analysis from wavefunction files (.wfn, .wfx): evaluates real-space finite-difference reactivity descriptors on a 3D grid, renders dual-sign isosurfaces in the 3D view, and computes Becke-condensed atomic Fukui indices.",
+    "tags": [
+      "Analysis",
+      "DFT",
+      "Reactivity"
+    ],
+    "dependencies": [],
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_fukui_analyzer/releases/download/v0.1.0/fukui_analyzer_0.1.0.zip",
+    "lastUpdated": "2026-12-28",
+    "sha256": "76f20e4f586cf45a1193d810579ed86e04888607019f629fe35984c40d610676",
+    "firstAppeared": "2026-12-28",
+    "supported_python_version": ">=3.9",
+    "supported_os": [
+      "Windows",
+      "macOS",
+      "Linux",
+      "WSL"
+    ],
+    "license": "LGPL-3.0-or-later"
   }
 ]
