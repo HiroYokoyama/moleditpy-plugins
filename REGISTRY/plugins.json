@@ -3937,7 +3937,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "Fukui Function Analyzer",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_fukui_analyzer",
@@ -3948,9 +3948,9 @@
       "Reactivity"
     ],
     "dependencies": [],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_fukui_analyzer/releases/download/v0.1.0/fukui_analyzer_0.1.0.zip",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_fukui_analyzer/releases/download/v0.1.1/fukui_analyzer_0.1.1.zip",
     "lastUpdated": "2026-12-28",
-    "sha256": "76f20e4f586cf45a1193d810579ed86e04888607019f629fe35984c40d610676",
+    "sha256": "0caab15be79f2d3dd47bf349bcac8196ef0581cf8dded5d3cdbcb4697bca8339",
     "firstAppeared": "2026-12-28",
     "supported_python_version": ">=3.9",
     "supported_os": [
