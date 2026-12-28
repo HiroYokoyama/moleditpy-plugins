@@ -3876,7 +3876,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "ESP Analyzer",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_esp_analyzer",
@@ -3887,9 +3887,9 @@
       "ESP"
     ],
     "dependencies": [],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_esp_analyzer/releases/download/v0.1.0/esp_analyzer_0.1.0.zip",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_esp_analyzer/releases/download/v0.1.1/esp_analyzer_0.1.1.zip",
     "lastUpdated": "2026-12-28",
-    "sha256": "ee2c9740564b3fb063eb88d0ea36e04d96daee17b42f9ef1ebcafb16faa62637",
+    "sha256": "f82e316e3164e4cd201df5e43b91379b435d39451f50d6d35beffcfa3ac73b3f",
     "firstAppeared": "2026-12-28",
     "supported_python_version": ">=3.9",
     "supported_os": [
