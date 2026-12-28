@@ -3845,23 +3845,22 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "NCI Analyzer",
-    "version": "0.1.1",
+    "version": "0.1.2",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_nci_analyzer",
     "description": "Non-covalent interaction (NCI / RDG) analysis of wavefunction files (.wfn, .wfx): evaluates the reduced density gradient and sign(lambda2)*rho on a 3D grid, renders color-mapped RDG isosurfaces in the 3D view, and plots 2D RDG vs. sign(lambda2)*rho scatter diagrams.",
     "tags": [
       "Analysis",
-      "NCI",
-      "RDG",
-      "DFT"
+      "DFT",
+      "Wavefunction"
     ],
     "dependencies": [
       "matplotlib>=3.6.2"
     ],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_nci_analyzer/releases/download/v0.1.1/nci_analyzer_0.1.1.zip",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_nci_analyzer/releases/download/v0.1.2/nci_analyzer_0.1.2.zip",
     "lastUpdated": "2026-12-28",
-    "sha256": "661985445d05f72c861291f3dc8b957e37234e293f63296ead57cc8c3fc7208d",
+    "sha256": "464672012b931cca9e346712a52cd0894a5c99305f3ad0f4f54ec38c863a12d7",
     "firstAppeared": "2026-12-28",
     "supported_python_version": ">=3.9",
     "supported_os": [
