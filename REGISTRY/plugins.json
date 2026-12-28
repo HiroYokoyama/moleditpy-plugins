@@ -3965,23 +3965,22 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "IGMH Analyzer",
-    "version": "0.1.1",
+    "version": "0.1.2",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_igmh_analyzer",
     "description": "Independent Gradient Model based on Hirshfeld partition (IGMH) analysis of wavefunction files (.wfn, .wfx): partitions electron density into Hirshfeld atomic densities, computes inter- and intra-fragment delta-g grids, renders color-mapped 3D isosurfaces, 2D scatter plots, and atomic contributions.",
     "tags": [
       "Analysis",
-      "IGMH",
-      "NCI",
-      "DFT"
+      "DFT",
+      "Wavefunction"
     ],
     "dependencies": [
       "matplotlib>=3.6.2"
     ],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_igmh_analyzer/releases/download/v0.1.1/igmh_analyzer_0.1.1.zip",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_igmh_analyzer/releases/download/v0.1.2/igmh_analyzer_0.1.2.zip",
     "lastUpdated": "2026-12-28",
-    "sha256": "3fead552a6e6a134ab1d82bd15ef72b5b7e7d086051788463db50a0a44994583",
+    "sha256": "a5ed47f3dd02cab97d436def14762e9c6d808aca9a1d612c3e5e6dca4f3fdd19",
     "firstAppeared": "2026-12-28",
     "supported_python_version": ">=3.9",
     "supported_os": [
