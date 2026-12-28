@@ -3876,7 +3876,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "ESP Analyzer",
-    "version": "0.1.1",
+    "version": "0.1.2",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_esp_analyzer",
@@ -3884,12 +3884,12 @@
     "tags": [
       "Analysis",
       "DFT",
-      "ESP"
+      "Wavefunction"
     ],
     "dependencies": [],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_esp_analyzer/releases/download/v0.1.1/esp_analyzer_0.1.1.zip",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_esp_analyzer/releases/download/v0.1.2/esp_analyzer_0.1.2.zip",
     "lastUpdated": "2026-12-28",
-    "sha256": "f82e316e3164e4cd201df5e43b91379b435d39451f50d6d35beffcfa3ac73b3f",
+    "sha256": "b771db08de58613997d81658d2a7be6495b1cacd7cffd83e0f3cf12b220f1333",
     "firstAppeared": "2026-12-28",
     "supported_python_version": ">=3.9",
     "supported_os": [
