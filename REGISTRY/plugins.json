@@ -3905,23 +3905,22 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "ELF Analyzer",
-    "version": "0.1.1",
+    "version": "0.1.2",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_elf_analyzer",
     "description": "Electron localization function (ELF) analysis of wavefunction files (.wfn, .wfx): evaluates Becke-Edgecombe / Savin ELF for closed-shell and open-shell systems, renders 3D ELF isosurfaces in the 3D view, and plots interactive 2D color-filled contour maps on molecular or coordinate planes.",
     "tags": [
       "Analysis",
-      "ELF",
       "DFT",
       "Wavefunction"
     ],
     "dependencies": [
       "matplotlib>=3.6.2"
     ],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_elf_analyzer/releases/download/v0.1.1/elf_analyzer_0.1.1.zip",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_elf_analyzer/releases/download/v0.1.2/elf_analyzer_0.1.2.zip",
     "lastUpdated": "2026-12-28",
-    "sha256": "680678f3fc01da162f8a8f96c99fd8201ae7c155f14676c58449af852227625b",
+    "sha256": "14d8455b3940cf1f57dbbc0c0d2d9fd0576a3b255f971cbe21803f1dab048f6e",
     "firstAppeared": "2026-12-28",
     "supported_python_version": ">=3.9",
     "supported_os": [
