@@ -45,7 +45,7 @@ except ImportError:
 __author__ = "HiroYokoyama"
 PLUGIN_AUTHOR = __author__
 PLUGIN_NAME = "Cube File Viewer Advanced"
-PLUGIN_VERSION = "2026.12.24"
+PLUGIN_VERSION = "2026.12.29"
 PLUGIN_SUPPORTED_MOLEDITPY_VERSION = ">=5.0.0, <6.0.0"
 PLUGIN_DESCRIPTION = "Advanced 3D visualization for Gaussian Cube files with PBR, SSAO, and other effects."
 PLUGIN_CONTEXT = None
@@ -318,12 +318,14 @@ def remember_document(context):
         "file": context.get_current_file(),
         "unsaved": getattr(state, "has_unsaved_changes", False) is True,
         "editable": getattr(ui, "is_2d_editable", True) is not False,
+        "xyz_derived": getattr(mw, "is_xyz_derived", False) is True,
     }
 
 
 def restore_document(context, document):
     """Put back what remember_document() recorded."""
     mol = document["mol"]
+    context.get_main_window().is_xyz_derived = document.get("xyz_derived", False)
     context.current_molecule = mol
     context.set_current_file(document["file"])
     if document["unsaved"]:
@@ -2389,6 +2391,7 @@ def open_cube_viewer(context, file_path):
                             # Ensure we have a clean unbonded mol
                             mol = mol_from_cube_atoms(atoms)
                             rdDetermineBonds.DetermineConnectivity(mol, charge=0)
+                            mol.SetIntProp("_xyz_skip_checks", 1)
                             break  # Break loop, accept no bonds/bad connectivity
                     else:
                         return False  # User Cancelled plugin load
@@ -2434,6 +2437,8 @@ def open_cube_viewer(context, file_path):
 
         # Set current molecular data using V3 context
         # This properly updates the state, enabling PNG export, XYZ tables, etc.
+        # Without bond orders the host offers no 3D optimization, as for an XYZ file
+        main_window.is_xyz_derived = bool(mol is not None and mol.HasProp("_xyz_skip_checks"))
         context.current_molecule = mol
         viewer.bind_structure(mol)
         viewer.bind_datasets(meta)

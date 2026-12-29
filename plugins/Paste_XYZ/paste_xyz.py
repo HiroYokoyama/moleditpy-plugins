@@ -26,7 +26,7 @@ except ImportError:
     rdDetermineBonds = None
 
 PLUGIN_NAME = "Paste XYZ"
-PLUGIN_VERSION = "2026.12.26"
+PLUGIN_VERSION = "2026.12.29"
 PLUGIN_CATEGORY = "File"
 PLUGIN_SUPPORTED_MOLEDITPY_VERSION = ">=5.0.0, <6.0.0"
 PLUGIN_AUTHOR = "HiroYokoyama"
@@ -424,6 +424,8 @@ def run_plugin(context) -> None:
         manager = getattr(mw, "edit_3d_manager", None)
         if manager is not None:
             manager.constraints_3d = []
+        # As File > Open does: no 3D optimization without bond orders
+        mw.is_xyz_derived = bool(final_mol.HasProp("_xyz_skip_checks")) or not final_mol.GetNumBonds()
         context.current_molecule = final_mol
         _detach_file(mw, state)
         context.push_undo_checkpoint()

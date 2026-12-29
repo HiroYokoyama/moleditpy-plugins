@@ -38,7 +38,7 @@ try:
 except ImportError:
     rdDetermineBonds = None
 
-PLUGIN_VERSION = "2026.12.24"
+PLUGIN_VERSION = "2026.12.29"
 PLUGIN_SUPPORTED_MOLEDITPY_VERSION = ">=5.0.0, <6.0.0"
 PLUGIN_AUTHOR = "HiroYokoyama"
 PLUGIN_NAME = "Animated XYZ Giffer"
@@ -442,7 +442,7 @@ class AnimatedXYZPlayer(QDialog):
 
         # Ensure 3D capabilities are on
         self.context.enter_3d_mode()
-        self.context.current_molecule = self.base_mol
+        self._share(self.base_mol)
 
         # Reset camera on first load
         self.context.reset_3d_camera()
@@ -547,7 +547,20 @@ class AnimatedXYZPlayer(QDialog):
         if hasattr(self.mw.io_manager, "estimate_bonds_from_distances"):
             self.mw.io_manager.estimate_bonds_from_distances(mol)
 
+        mol.SetIntProp("_xyz_skip_checks", 1)  # no bond orders
         return mol.GetMol()
+
+    def _share(self, mol):
+        """Make *mol* the host's molecule and tell it whether bond orders are known.
+
+        Without them it offers no 3D optimization, as for an XYZ file it reads itself.
+        """
+        unknown = bool(mol is not None and mol.HasProp("_xyz_skip_checks"))
+        changed = getattr(self.mw, "is_xyz_derived", False) != unknown
+        self.mw.is_xyz_derived = unknown
+        self.context.current_molecule = mol
+        if changed:  # the host's buttons do not follow by themselves
+            self.context.set_3d_features_enabled(True)
 
     def _build_fixed_mol(self, idx):
         """Mol of frame *idx* with bond orders, or with distance bonds only."""
@@ -679,6 +692,8 @@ class AnimatedXYZPlayer(QDialog):
 
                             # Use this new mol for display
                             display_mol = new_mol if ordered is None else ordered
+                            if ordered is None:
+                                new_mol.SetIntProp("_xyz_skip_checks", 1)
                         else:
                             # Fallback to coordinate update if XYZ block fails
                             display_mol = self._static_frame_mol(frame, conf)
@@ -723,7 +738,7 @@ class AnimatedXYZPlayer(QDialog):
                 self.last_display_mol = display_mol
 
                 # Push to current molecule and redraw
-                self.context.current_molecule = display_mol
+                self._share(display_mol)
                 # Update frame comment/title if possible
                 self.lbl_comment.setText(frame.get("comment", ""))
                 self._update_notice(frame, bond_orders_failed)
@@ -796,7 +811,7 @@ class AnimatedXYZPlayer(QDialog):
                 if getattr(self, "last_display_mol", None) is not None
                 else self.base_mol
             )
-            self.context.current_molecule = mol
+            self._share(mol)
 
     def next_frame(self):
         next_idx = self.current_frame_idx + 1

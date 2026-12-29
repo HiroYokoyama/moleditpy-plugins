@@ -253,10 +253,11 @@ class FakeAtom:
 class FakeMol:
     """Minimal stand-in for an RDKit RWMol/Mol as used by the giffer."""
 
-    def __init__(self, n_atoms=0, bonds=None):
+    def __init__(self, n_atoms=0, bonds=None, props=None):
         self._n_atoms = n_atoms
         self.bonds = list(bonds or [])
         self._conformer = None
+        self._props = dict(props or {})
 
     def AddAtom(self, atom):
         self._n_atoms += 1
@@ -292,7 +293,10 @@ class FakeMol:
         self.bonds.append(FakeBond(a, b, order))
 
     def SetIntProp(self, name, value):
-        pass
+        self._props[name] = value
+
+    def HasProp(self, name):
+        return name in self._props
 
     def GetMol(self):
         return self
@@ -301,6 +305,7 @@ class FakeMol:
         return FakeMol(
             self._n_atoms,
             [FakeBond(b.GetBeginAtomIdx(), b.GetEndAtomIdx(), b.GetBondType()) for b in self.bonds],
+            self._props,
         )
 
 
