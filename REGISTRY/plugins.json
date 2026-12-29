@@ -3996,7 +3996,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "WFN/WFX Opener",
-    "version": "0.1.1",
+    "version": "0.1.2",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_wfn_opener",
@@ -4007,9 +4007,9 @@
       "Wavefunction"
     ],
     "dependencies": [],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_wfn_opener/releases/download/v0.1.1/wfn_opener.py",
-    "lastUpdated": "2026-12-28",
-    "sha256": "442227f31987d5c401ad7ef8bfdfd0263083659684fdad6410108dc0ec459920",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_wfn_opener/releases/download/v0.1.2/wfn_opener.py",
+    "lastUpdated": "2026-12-29",
+    "sha256": "ec635171ca2acad1764c35c3bb4726f7a2495352369c488443d6d5b53b14a2db",
     "firstAppeared": "2026-12-28",
     "supported_python_version": ">=3.9",
     "supported_os": [
