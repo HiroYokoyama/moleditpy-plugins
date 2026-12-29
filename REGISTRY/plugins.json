@@ -3015,7 +3015,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "Large System Viewer",
-    "version": "1.2.2",
+    "version": "1.2.3",
     "author": "HiroYokoyama, 13ray0914",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_large_system_viewer",
@@ -3026,9 +3026,9 @@
       "MD"
     ],
     "dependencies": [],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_large_system_viewer/releases/download/v1.2.2/large_system_viewer_1.2.2.zip",
-    "lastUpdated": "2026-12-25",
-    "sha256": "8cf0e1b6854c732d458af2ada0090b84b524db42ac6f52a3a96c585d44f5f5fd",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_large_system_viewer/releases/download/v1.2.3/large_system_viewer_1.2.3.zip",
+    "lastUpdated": "2026-12-29",
+    "sha256": "111d064462cb57dfb5ce1f83b3b7a1fa9012c7d76db840c5e04247348678b7c2",
     "firstAppeared": "2026-11-25",
     "supported_python_version": ">=3.10",
     "supported_os": [
