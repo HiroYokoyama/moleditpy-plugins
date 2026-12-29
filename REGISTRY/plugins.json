@@ -1971,7 +1971,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "Gaussian Input Generator Pro",
-    "version": "2.5.6",
+    "version": "2.5.7",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "description": "Advanced Gaussian Input Generator with Preview and Presets.",
@@ -1980,10 +1980,10 @@
       "Generator"
     ],
     "dependencies": [],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_gaussian_input_generator_pro/releases/download/v2.5.6/gaussian_input_generator_pro_2.5.6.zip",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_gaussian_input_generator_pro/releases/download/v2.5.7/gaussian_input_generator_pro_2.5.7.zip",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_gaussian_input_generator_pro",
-    "lastUpdated": "2026-12-23",
-    "sha256": "8e718b6ab5beb0054937f02010035aa855ada33ace839f7e30d431f6c7a54089",
+    "lastUpdated": "2026-12-29",
+    "sha256": "63bbb210f490f7c4d867ec9be1e328e7c7fa4a2ae22aad429d9199ed7a824e09",
     "firstAppeared": "2026-07-11",
     "supported_python_version": ">=3.9",
     "supported_os": [
