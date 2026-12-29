@@ -3759,7 +3759,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "QTAIM Analyzer",
-    "version": "0.8.8",
+    "version": "0.8.9",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_qtaim_analyzer",
@@ -3772,9 +3772,9 @@
     "dependencies": [
       "matplotlib>=3.6.2"
     ],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_qtaim_analyzer/releases/download/v0.8.8/qtaim_analyzer_0.8.8.zip",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_qtaim_analyzer/releases/download/v0.8.9/qtaim_analyzer_0.8.9.zip",
     "lastUpdated": "2026-12-29",
-    "sha256": "2a517523f8d6fb327823c25c3a95973b4be3a22d9cfaa98adce4720f9956dab0",
+    "sha256": "310ca698c333eeb9553f2fae7f8758ab6962ccd8c6ffe0e1746993a93e125d3e",
     "firstAppeared": "2026-12-26",
     "supported_python_version": ">=3.9",
     "supported_os": [
