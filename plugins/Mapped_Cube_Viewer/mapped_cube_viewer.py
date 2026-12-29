@@ -52,7 +52,7 @@ except ImportError:
 __author__ = "HiroYokoyama"
 PLUGIN_AUTHOR = __author__
 PLUGIN_NAME = "Mapped Cube Viewer"
-PLUGIN_VERSION = "2026.12.24"
+PLUGIN_VERSION = "2026.12.29"
 PLUGIN_SUPPORTED_MOLEDITPY_VERSION = ">=5.0.0, <6.0.0"
 PLUGIN_DESCRIPTION = "Visualizes a property (e.g. ESP) mapped onto an isosurface (e.g. electron density) from two Cube files."
 
@@ -362,12 +362,14 @@ def remember_document(context):
         "file": context.get_current_file(),
         "unsaved": getattr(state, "has_unsaved_changes", False) is True,
         "editable": getattr(ui, "is_2d_editable", True) is not False,
+        "xyz_derived": getattr(mw, "is_xyz_derived", False) is True,
     }
 
 
 def restore_document(context, document):
     """Put back what remember_document() recorded."""
     mol = document["mol"]
+    context.get_main_window().is_xyz_derived = document.get("xyz_derived", False)
     context.current_molecule = mol
     context.set_current_file(document["file"])
     if document["unsaved"]:
@@ -909,6 +911,10 @@ def run_plugin(context):
         # The old viewer may clear molecular state when it closes. Install the
         # new structure only after that cleanup completes.
         previous = remember_document(context)
+        # Bonds from the distances alone: no 3D optimization, as for a plain XYZ file
+        mw.is_xyz_derived = True
+        if mol is not None:
+            mol.SetIntProp("_xyz_skip_checks", 1)
         context.enter_3d_viewer_mode()
         context.current_molecule = mol
         # Ctrl+S must not write the cube's atoms into the open project.

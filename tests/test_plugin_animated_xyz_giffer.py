@@ -224,6 +224,7 @@ def _giffer_self(n_frames=5, current=0, loop=True, playing=False, fps=10):
     fake.timer = MagicMock()
     fake.btn_play = MagicMock()
     fake.context = MagicMock()
+    fake._share = lambda mol: setattr(fake.context, "current_molecule", mol)
     fake.base_mol = "BASE"
     fake.last_display_mol = None
     fake.is_updating_view = False
@@ -505,6 +506,8 @@ def _base_mol_self(frames, mw_has_estimator=True, extra_globals=None):
     if not mw_has_estimator:
         fake.mw.io_manager = MagicMock(spec=[])
     fake.context = MagicMock()
+    share = _extract_method_as_fn(GIFFER_PATH, "AnimatedXYZPlayer", "_share")
+    fake._share = lambda mol: share(fake, mol)
     # create_base_molecule builds frame 0 through _build_frame_mol
     build = _extract_method_as_fn(
         GIFFER_PATH, "AnimatedXYZPlayer", "_build_frame_mol",
@@ -906,3 +909,17 @@ class TestGifferElementSymbol:
 )
 def test_gif_frame_duration_is_a_multiple_of_10_ms(fps, duration):
     assert _giffer_mod.gif_frame_duration(fps) == duration
+
+
+class TestHostKnowsUnknownBondOrders:
+    """The host must not optimize bonds that come from the distances alone."""
+
+    def test_flag_follows_the_molecule(self):
+        share = _extract_method_as_fn(GIFFER_PATH, "AnimatedXYZPlayer", "_share")
+        fake = SimpleNamespace(mw=SimpleNamespace(), context=MagicMock())
+        for marked in (True, False):
+            mol = MagicMock(**{"HasProp.return_value": marked})
+            share(fake, mol)
+            assert fake.context.current_molecule is mol
+            assert fake.mw.is_xyz_derived is marked
+        assert fake.context.set_3d_features_enabled.call_count == 2

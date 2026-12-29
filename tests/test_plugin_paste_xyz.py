@@ -565,6 +565,7 @@ class TestPasteWithRealRDKit:
         paste = _RealPaste(monkeypatch, WATER)
         paste.prompt.assert_not_called()
         assert paste.mol.GetIntProp("_xyz_charge") == 0
+        assert paste.mw.is_xyz_derived is False
 
     def test_always_ask_setting_of_the_app_is_used(self, monkeypatch):
         paste = _RealPaste(
@@ -577,6 +578,7 @@ class TestPasteWithRealRDKit:
         paste = _RealPaste(monkeypatch, ACETATE, settings={"skip_chemistry_checks": True})
         paste.prompt.assert_not_called()
         assert paste.mol.HasProp("_xyz_skip_checks")
+        assert paste.mw.is_xyz_derived is True  # no 3D optimization
         paste.mw.io_manager.estimate_bonds_from_distances.assert_called_once()
 
     def test_metal_gets_a_notice_and_distance_bonds(self, monkeypatch):
