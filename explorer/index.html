@@ -812,7 +812,7 @@
     <script src="authors.js"></script>
     <script>
         // Bump on every change to this page.
-        const EXPLORER_VERSION = "2026.11.30";
+        const EXPLORER_VERSION = "2026.12.29";
 
         let allPlugins = [];
 
@@ -937,7 +937,7 @@
                         </span>
                         <span class="meta-value mono meta-sha">
                             <span title="${plugin.sha256}">${plugin.sha256.substring(0, 10)}…</span>
-                            <button class="copy-sha-btn" onclick="copyToClipboard(this, '${plugin.sha256}', event)" title="Copy full SHA256">
+                            <button type="button" class="copy-sha-btn" title="Copy full SHA256">
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                     <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
                                     <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
@@ -972,7 +972,7 @@
                         </svg>
                         Download
                     </a>
-                    <button class="btn btn-secondary" onclick="copyLink(this, '${plugin.name.replace(/'/g, "\\'")}')" style="display: inline-flex; align-items: center; justify-content: center; gap: 8px;">
+                    <button type="button" class="btn btn-secondary copy-link-btn" style="display: inline-flex; align-items: center; justify-content: center; gap: 8px;">
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
                             <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
@@ -981,6 +981,14 @@
                     </button>
                 </div>
             `;
+                const copyShaBtn = card.querySelector('.copy-sha-btn');
+                if (copyShaBtn) {
+                    copyShaBtn.addEventListener('click', (event) => copyToClipboard(copyShaBtn, plugin.sha256, event));
+                }
+                const copyLinkBtn = card.querySelector('.copy-link-btn');
+                if (copyLinkBtn) {
+                    copyLinkBtn.addEventListener('click', () => copyLink(copyLinkBtn, plugin.name));
+                }
                 grid.appendChild(card);
             });
         }
@@ -1174,13 +1182,17 @@
                 container.style.display = 'flex';
                 container.innerHTML = `
                     <span title="${installer.sha256}">SHA256: ${installer.sha256.substring(0, 8)}...</span>
-                    <button class="copy-sha-btn" onclick="copyToClipboard(this, '${installer.sha256}', event)" title="Copy full SHA256">
+                    <button type="button" class="copy-sha-btn" title="Copy full SHA256">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
                             <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
                         </svg>
                     </button>
                 `;
+                const headerCopyShaBtn = container.querySelector('.copy-sha-btn');
+                if (headerCopyShaBtn) {
+                    headerCopyShaBtn.addEventListener('click', (event) => copyToClipboard(headerCopyShaBtn, installer.sha256, event));
+                }
             }
         }
 
