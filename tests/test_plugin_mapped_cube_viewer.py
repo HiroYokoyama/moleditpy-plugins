@@ -448,25 +448,19 @@ class TestUpdateMesh:
 
 
 # ---------------------------------------------------------------------------
-# MappedWidget.close_plugin
+# MappedWidget.close_view
 # ---------------------------------------------------------------------------
 
 
-def _close_plugin_fn():
-    globs = {"logging": logging}
-    return extract_function(MAPPED_PATH, "MappedWidget", "close_plugin", globs)
+def _close_view_fn():
+    return extract_function(MAPPED_PATH, "MappedWidget", "close_view", {"logging": logging})
 
 
-class TestClosePlugin:
+class TestCloseView:
     def test_removes_actor_closes_dock_and_self(self):
-        fn = _close_plugin_fn()
         plotter = MagicMock()
         dock = MagicMock()
-        mw = SimpleNamespace(
-            ui_manager=SimpleNamespace(restore_ui_for_editing=MagicMock()),
-            edit_actions_manager=MagicMock(),
-            removeDockWidget=MagicMock(),
-        )
+        mw = MagicMock()
         stub = SimpleNamespace(
             context=SimpleNamespace(plotter=plotter),
             actor="ACTOR",
@@ -474,34 +468,14 @@ class TestClosePlugin:
             mw=mw,
             close=MagicMock(),
             deleteLater=MagicMock(),
-            _bound_mol=None,
-            _previous_document=None,
             _structure_watch_timer=MagicMock(),
         )
         cleanup = extract_function(MAPPED_PATH, "MappedWidget", "_remove_surface", {})
         stub._remove_surface = lambda: cleanup(stub)
-        fn(stub)
+        _close_view_fn()(stub)
         plotter.remove_actor.assert_called_once_with("ACTOR")
         plotter.render.assert_called_once()
-        mw.ui_manager.restore_ui_for_editing.assert_called_once()
-        mw.removeDockWidget.assert_called_once_with(dock)
         dock.deleteLater.assert_called_once()
-        mw.edit_actions_manager.clear_all.assert_not_called()
         stub.close.assert_called_once()
-
-    def test_missing_ui_manager_does_not_crash(self):
-        fn = _close_plugin_fn()
-        stub = SimpleNamespace(
-            context=SimpleNamespace(plotter=MagicMock()),
-            actor=None,
-            dock=None,
-            mw=SimpleNamespace(),  # no ui_manager, no edit_actions_manager
-            close=MagicMock(),
-            deleteLater=MagicMock(),
-            _bound_mol=None,
-            _structure_watch_timer=MagicMock(),
-        )
-        cleanup = extract_function(MAPPED_PATH, "MappedWidget", "_remove_surface", {})
-        stub._remove_surface = lambda: cleanup(stub)
-        fn(stub)  # must not raise
-        stub.close.assert_called_once()
+        # The document stays as it is.
+        assert [call[0] for call in mw.mock_calls] == ["removeDockWidget"]

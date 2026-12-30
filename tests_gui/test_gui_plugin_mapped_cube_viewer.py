@@ -397,7 +397,6 @@ class TestMappedWidgetClosePlugin:
 
     def test_close_plugin_removes_actor_and_closes_dock(self, qapp):
         def _extra(mw):
-            mw.ui_manager = MagicMock()
             mw.edit_actions_manager = MagicMock()
 
         w, ctx, mw, dock = self._widget(qapp, _extra)
@@ -406,13 +405,12 @@ class TestMappedWidgetClosePlugin:
         w.close_plugin()
         ctx.plotter.remove_actor.assert_called_once_with(actor_before_close)
         ctx.plotter.render.assert_called()
-        mw.ui_manager.restore_ui_for_editing.assert_called_once()
         dock.deleteLater.assert_called_once()
-        mw.edit_actions_manager.clear_all.assert_not_called()
+        mw.edit_actions_manager.clear_all.assert_called_once_with(skip_check=True)
 
-    def test_close_plugin_without_ui_manager_does_not_crash(self, qapp):
+    def test_close_plugin_without_managers_does_not_crash(self, qapp):
         w, ctx, mw, dock = self._widget(qapp)
-        w.close_plugin()  # mw has no ui_manager / edit_actions_manager -> silenced warnings
+        w.close_plugin()
         dock.deleteLater.assert_called_once()
 
     def test_close_plugin_without_dock_does_not_crash(self, qapp):
@@ -626,19 +624,19 @@ class TestRunPlugin:
         ctx.register_window.assert_called_once()
         assert ctx.register_window.call_args.args[0] == "main_panel"
 
-    def test_old_dock_with_close_plugin_widget_is_closed(self, qapp):
+    def test_old_dock_with_close_view_widget_is_closed(self, qapp):
         mw = _make_mw()
         old_widget = MagicMock()
-        old_widget.close_plugin = MagicMock()
+        old_widget.close_view = MagicMock()
         old_dock = MagicMock()
         old_dock.widget.return_value = old_widget
         ctx = self._ctx(mw, old_dock=old_dock)
         _mapped.run_plugin(ctx)
-        old_widget.close_plugin.assert_called_once()
+        old_widget.close_view.assert_called_once()
 
-    def test_old_dock_without_close_plugin_is_closed_directly(self, qapp):
+    def test_old_dock_without_close_view_is_closed_directly(self, qapp):
         mw = _make_mw()
-        old_widget = MagicMock(spec=[])  # no close_plugin attribute
+        old_widget = MagicMock(spec=[])  # no close_view attribute
         old_dock = MagicMock()
         old_dock.widget.return_value = old_widget
         ctx = self._ctx(mw, old_dock=old_dock)
@@ -675,7 +673,7 @@ class TestRunPlugin:
         old_dock = MagicMock()
         old_dock.widget.return_value = old_widget
         ctx = self._ctx(_make_mw(), old_dock)
-        old_widget.close_plugin.side_effect = lambda: setattr(ctx, "current_molecule", None)
+        old_widget.close_view.side_effect = lambda: setattr(ctx, "current_molecule", None)
         _mapped.run_plugin(ctx)
         assert ctx.current_molecule is not None
         ctx.register_window.assert_called_once()

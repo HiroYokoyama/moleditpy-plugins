@@ -1,6 +1,7 @@
 """Real VTK interpolation and Qt lifecycle checks for the Cube viewers."""
 
 import importlib.util
+import os
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -210,9 +211,6 @@ class _HostContext:
     def set_current_file(self, path):
         self._mw.init_manager.current_file_path = path
 
-    def mark_project_modified(self):
-        self._mw.state_manager.has_unsaved_changes = True
-
     def enter_3d_viewer_mode(self):
         self._mw.ui_manager.enter_3d_viewer_ui_mode()
 
@@ -293,7 +291,7 @@ def test_replacing_the_structure_still_closes_the_viewer(advanced_host):
 
 
 # ---------------------------------------------------------------------------
-# What the viewers replace and give back, data sets, isovalues
+# The document around a viewer, data sets, isovalues
 # ---------------------------------------------------------------------------
 
 
@@ -317,16 +315,47 @@ def _molecule(shift=0.0):
 
 
 def _document(mw):
-    """A main window with an open project, like the real managers behave."""
-    ui = SimpleNamespace(is_2d_editable=True, enable_3d_features=MagicMock())
+    """A main window with an open, unsaved project, like the real managers behave.
+
+    ``mw.asked`` stands for the unsaved question; its return value is the answer.
+    """
+    ui = SimpleNamespace(is_2d_editable=True)
     ui.enter_3d_viewer_ui_mode = lambda: setattr(ui, "is_2d_editable", False)
-    ui.restore_ui_for_editing = lambda: setattr(ui, "is_2d_editable", True)
+    state = SimpleNamespace(has_unsaved_changes=True, undo=["empty", "drawing"])
+
+    def check_unsaved_changes():
+        if not state.has_unsaved_changes or mw.current_mol is None:
+            return True
+        return mw.asked()
+
+    def reset_undo_stack():
+        state.undo = [mw.current_mol]
+        state.has_unsaved_changes = True
+
+    def clear_all(skip_check=False):
+        assert skip_check
+        mw.current_mol = None
+        mw.is_xyz_derived = False
+        mw.plotter.clear()
+        ui.is_2d_editable = True
+        reset_undo_stack()
+        state.has_unsaved_changes = False
+        mw.init_manager.current_file_path = None
+
+    state.check_unsaved_changes = check_unsaved_changes
+    state.reset_undo_stack = reset_undo_stack
+    state.update_window_title = lambda: mw.setWindowTitle(
+        ("*" if state.has_unsaved_changes else "")
+        + os.path.basename(mw.init_manager.current_file_path or "Untitled")
+    )
+    mw.asked = MagicMock(return_value=True)
     mw.plotter = MagicMock()
     mw.ui_manager = ui
     mw.init_manager = SimpleNamespace(current_file_path="work.pmeprj")
-    mw.state_manager = SimpleNamespace(
-        has_unsaved_changes=True, check_unsaved_changes=MagicMock(return_value=True)
-    )
+    mw.state_manager = state
+    mw.edit_actions_manager = SimpleNamespace(clear_all=clear_all)
+    mw.set_has_unsaved_changes = lambda on: setattr(state, "has_unsaved_changes", on)
+    mw.is_xyz_derived = False
     mw.current_mol = _molecule()
     return mw.current_mol
 
@@ -351,53 +380,206 @@ def host(request, qapp, tmp_path, monkeypatch):
     mw.deleteLater()
 
 
-def test_closing_gives_the_previous_structure_back(host):
-    assert host.mod.open_cube_viewer(host.ctx, host.cube) is True
-    host.mw.state_manager.check_unsaved_changes.assert_called_once()
-    assert host.mw.current_mol is not host.mol
-    # A Save As made while the cube was shown covered the cube, not the work.
-    host.mw.state_manager.has_unsaved_changes = False
-    (viewer,) = _viewers(host.mod, host.mw)
-    viewer.close_plugin()
-    assert host.mw.current_mol is host.mol
-    assert host.mw.init_manager.current_file_path == "work.pmeprj"
-    assert host.mw.state_manager.has_unsaved_changes is True
-    assert host.mw.ui_manager.is_2d_editable is True
-    host.mw.ui_manager.enable_3d_features.assert_called_with(True)
+VIEWERS = (
+    "Cube_File_Viewer/cube_viewer.py",
+    "Cube_File_Viewer_Advanced/cube_viewer_advanced.py",
+    "Mapped_Cube_Viewer/mapped_cube_viewer.py",
+)
 
 
-def test_a_viewer_mode_that_was_on_before_stays_on(host):
-    host.mw.ui_manager.is_2d_editable = False
-    host.mod.open_cube_viewer(host.ctx, host.cube)
-    _viewers(host.mod, host.mw)[0].close_plugin()
-    assert host.mw.ui_manager.is_2d_editable is False
+@pytest.fixture(params=VIEWERS, ids=lambda param: param.split("/")[0])
+def document(request, qapp, tmp_path, monkeypatch):
+    """An open, unsaved project and one of the three viewers; ``show(path)`` opens."""
+    from PySide6.QtWidgets import QDialog, QMainWindow
+
+    mod = _load(ROOT / "plugins" / request.param, "cube_viewer_new_document_real")
+    monkeypatch.setattr(mod.QMessageBox, "critical", MagicMock())
+    mw = QMainWindow()
+    mol = _document(mw)
+    ctx = _HostContext(mw)
+    cube = tmp_path / "homo.cube"
+    cube.write_text(_water_cube_text())
+    mapped = request.param.startswith("Mapped")
+
+    def show(path=cube):
+        if not mapped:
+            return mod.open_cube_viewer(ctx, str(path))
+        dialog = SimpleNamespace(
+            surface_file=str(path),
+            property_file=str(path),
+            exec=lambda: QDialog.DialogCode.Accepted,
+        )
+        monkeypatch.setattr(mod, "MappedCubeSetupDialog", lambda _parent: dialog)
+        return mod.run_plugin(ctx)
+
+    if not mapped:
+        settings = str(tmp_path / "settings.json")
+        monkeypatch.setattr(mod.CubeViewerWidget, "get_settings_path", lambda self: settings)
+        monkeypatch.setattr(mod.QTimer, "singleShot", staticmethod(lambda *a, **k: None))
+    yield SimpleNamespace(
+        mod=mod, mw=mw, mol=mol, show=show, tmp=tmp_path, mapped=mapped,
+        viewers=lambda: _viewers(mod, mw),
+    )
+    for viewer in _viewers(mod, mw):
+        viewer._structure_watch_timer.stop()
+        if not mapped:
+            viewer._initial_update_timer.stop()
+    mw.deleteLater()
 
 
-def test_cancel_at_the_unsaved_question_opens_nothing(host):
-    host.mw.state_manager.check_unsaved_changes.return_value = False
-    assert host.mod.open_cube_viewer(host.ctx, host.cube) is False
-    assert host.mw.current_mol is host.mol
-    assert _viewers(host.mod, host.mw) == []
+def _is_untouched(document):
+    mw = document.mw
+    return (
+        mw.current_mol is document.mol
+        and mw.init_manager.current_file_path == "work.pmeprj"
+        and mw.state_manager.has_unsaved_changes
+        and mw.state_manager.undo == ["empty", "drawing"]
+        and mw.ui_manager.is_2d_editable
+        and document.viewers() == []
+    )
 
 
-def test_a_second_cube_asks_nothing_and_still_returns_to_the_work(host):
-    host.mod.open_cube_viewer(host.ctx, host.cube)
-    host.mod.open_cube_viewer(host.ctx, host.cube)
-    host.mw.state_manager.check_unsaved_changes.assert_called_once()
-    (viewer,) = _viewers(host.mod, host.mw)
-    viewer.close_plugin()
-    assert host.mw.current_mol is host.mol
-    assert host.mw.init_manager.current_file_path == "work.pmeprj"
+def _is_empty(document):
+    mw = document.mw
+    return (
+        mw.current_mol is None
+        and mw.init_manager.current_file_path is None
+        and not mw.state_manager.has_unsaved_changes
+        and mw.ui_manager.is_2d_editable
+        and document.viewers() == []
+    )
 
 
-def test_a_cube_opens_again_after_the_viewer_was_closed(host):
+def _close_button(viewer):
+    from PySide6.QtWidgets import QPushButton
+
+    (button,) = [b for b in viewer.findChildren(QPushButton) if b.text().startswith("Close")]
+    return button
+
+
+def test_cancel_at_the_unsaved_question_opens_nothing(document):
+    document.mw.asked.return_value = False
+    assert not document.show()
+    document.mw.asked.assert_called_once()
+    assert _is_untouched(document)
+
+
+def test_an_unreadable_cube_leaves_the_document_alone(document):
+    bad = document.tmp / "bad.cube"
+    bad.write_text("not a cube")
+    document.show(bad)
+    document.mw.asked.assert_not_called()
+    assert _is_untouched(document)
+
+
+def test_the_cube_is_a_new_saved_document(document):
+    mw = document.mw
+    document.show()
+    mw.asked.assert_called_once()
+    assert len(document.viewers()) == 1
+    assert mw.current_mol is not document.mol
+    assert mw.state_manager.undo == [mw.current_mol]  # nothing to undo to
+    assert mw.windowTitle() == ("Untitled" if document.mapped else "homo.cube")
+    assert mw.ui_manager.is_2d_editable is False
+    assert mw.is_xyz_derived is document.mapped  # set after the reset
+
+
+@pytest.mark.parametrize("way", ("button", "title bar"))
+def test_closing_leaves_an_empty_document(document, way):
+    document.show()
+    document.mw.asked.reset_mock()
+    (viewer,) = document.viewers()
+    _close_button(viewer).click() if way == "button" else viewer.dock.close()
+    document.mw.asked.assert_not_called()
+    assert _is_empty(document)
+
+
+@pytest.mark.parametrize("way", ("button", "title bar"))
+def test_closing_asks_about_changes_made_since(document, way):
+    document.show()
+    mw = document.mw
+    mw.asked.reset_mock()
+    (viewer,) = document.viewers()
+    dock, shown = viewer.dock, mw.current_mol
+    dock.show()
+    mw.state_manager.has_unsaved_changes = True
+
+    def close():
+        _close_button(viewer).click() if way == "button" else dock.close()
+
+    mw.asked.return_value = False
+    close()
+    mw.asked.assert_called_once()
+    assert document.viewers() == [viewer]
+    assert not dock.isHidden()
+    assert viewer._structure_watch_timer.isActive()
+    assert mw.current_mol is shown
+    mw.asked.return_value = True
+    close()
+    assert _is_empty(document)
+
+
+@pytest.mark.parametrize("way", ("button", "title bar"))
+def test_closing_leaves_a_structure_opened_since_alone(document, way):
+    document.show()
+    mw = document.mw
+    mw.asked.reset_mock()
+    (viewer,) = document.viewers()
+    other = mw.current_mol = _molecule(3.0)
+    mw.init_manager.current_file_path = "other.xyz"
+    mw.state_manager.has_unsaved_changes = True
+    _close_button(viewer).click() if way == "button" else viewer.dock.close()
+    mw.asked.assert_not_called()
+    assert document.viewers() == []
+    assert mw.current_mol is other
+    assert mw.init_manager.current_file_path == "other.xyz"
+    assert mw.state_manager.has_unsaved_changes is True
+
+
+def test_file_new_closes_the_viewer(document):
+    document.show()
+    document.mw.asked.reset_mock()
+    (viewer,) = document.viewers()
+    document.mw.edit_actions_manager.clear_all(skip_check=True)
+    viewer._check_structure_still_bound()
+    document.mw.asked.assert_not_called()
+    assert _is_empty(document)
+
+
+def test_a_second_cube_replaces_the_first_without_a_question(document):
+    document.show()
+    (first,) = document.viewers()
+    document.mw.asked.reset_mock()
+    document.show()
+    document.mw.asked.assert_not_called()
+    (second,) = document.viewers()
+    assert second is not first
+    second._check_structure_still_bound()  # its own reset must not close it
+    assert document.viewers() == [second]
+    assert second._bound_mol is document.mw.current_mol
+
+
+def test_a_second_cube_asks_when_the_first_was_changed(document):
+    document.show()
+    (first,) = document.viewers()
+    mw, shown = document.mw, document.mw.current_mol
+    mw.asked.reset_mock()
+    mw.asked.return_value = False
+    mw.state_manager.has_unsaved_changes = True
+    document.show()
+    mw.asked.assert_called_once()
+    assert document.viewers() == [first]
+    assert mw.current_mol is shown
+
+
+def test_a_cube_opens_again_after_the_viewer_was_closed(document):
     from PySide6.QtCore import QCoreApplication, QEvent
 
-    host.mod.open_cube_viewer(host.ctx, host.cube)
-    _viewers(host.mod, host.mw)[0].close_plugin()
+    document.show()
+    document.viewers()[0].close_plugin()
     QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
-    assert host.mod.open_cube_viewer(host.ctx, host.cube) is True
-    assert host.mw.state_manager.check_unsaved_changes.call_count == 2
+    document.show()
+    assert len(document.viewers()) == 1
 
 
 def test_file_opener_reports_what_it_did(host):
@@ -529,25 +711,11 @@ def mapped_host(module, qapp, tmp_path, monkeypatch):
 def test_mapped_view_does_not_own_the_open_project(mapped_host):
     host = mapped_host
     host.mod.run_plugin(host.ctx)
-    host.mw.state_manager.check_unsaved_changes.assert_called_once()
     assert host.mw.init_manager.current_file_path is None  # Ctrl+S must ask
     host.mw.plotter.reset_camera.assert_called()
     host.warning.assert_not_called()
     (viewer,) = _viewers(host.mod, host.mw)
     assert viewer.mismatch_label.isHidden()
-    viewer.close_plugin()
-    assert host.mw.current_mol is host.mol
-    assert host.mw.init_manager.current_file_path == "work.pmeprj"
-    assert host.mw.ui_manager.is_2d_editable is True
-
-
-def test_mapped_view_cancelled_at_the_unsaved_question(mapped_host):
-    host = mapped_host
-    host.mw.state_manager.check_unsaved_changes.return_value = False
-    host.mod.run_plugin(host.ctx)
-    assert _viewers(host.mod, host.mw) == []
-    assert host.mw.current_mol is host.mol
-    assert host.mw.init_manager.current_file_path == "work.pmeprj"
 
 
 def test_cubes_of_two_geometries_are_reported(mapped_host):

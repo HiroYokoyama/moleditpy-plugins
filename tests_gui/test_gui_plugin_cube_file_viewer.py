@@ -293,27 +293,20 @@ class TestCubeViewerCleanup:
         w.destroy()
 
     def test_close_plugin_full_cleanup(self, qapp):
-        from types import SimpleNamespace
-
         w, mw, dock = _make_viewer(qapp)
         w.save_settings = MagicMock()
-        mw.init_manager = SimpleNamespace(current_file_path="x.cube")
-        mw.ui_manager = SimpleNamespace(restore_ui_for_editing=MagicMock())
-        w.close_plugin()
-        assert mw.current_mol is None
-        assert mw.init_manager.current_file_path is None
-        mw.plotter.clear.assert_called_once()
-        mw.ui_manager.restore_ui_for_editing.assert_called_once()
+        mw.edit_actions_manager = MagicMock()
+        assert w.close_plugin() is True
+        mw.edit_actions_manager.clear_all.assert_called_once_with(skip_check=True)
         mw.removeDockWidget.assert_called_once()
         assert w.dock is None
         assert not w._structure_watch_timer.isActive()
         w.save_settings.assert_called_once()
 
     def test_close_plugin_swallows_cleanup_exception(self, qapp):
-        """mw lacks init_manager -> AttributeError is caught (lines 770-771),
-        but the dock is still torn down afterwards."""
         w, mw, dock = _make_viewer(qapp)
         w.save_settings = MagicMock()
+        mw.plotter.render.side_effect = RuntimeError("render window closed")
         w.close_plugin()
         mw.removeDockWidget.assert_called_once()
         assert w.dock is None
