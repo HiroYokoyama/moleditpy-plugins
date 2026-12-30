@@ -187,7 +187,7 @@ class TestRuntimeIconTint:
 
         qapp.processEvents()
 
-        assert len(originals) == 16
+        assert len(originals) == 21
         for mode in _dark._TOOL_ICON_MODES:
             action = window.init_manager.mode_actions[mode]
             assert action.icon().cacheKey() not in originals
@@ -228,6 +228,25 @@ class TestRuntimeIconTint:
                 == "#ffffff"
             )
             assert dict(window.init_manager.settings) == {"background_color": "#F0F0F0"}
+
+    @pytest.mark.parametrize(
+        "mode", ["select", "bond_dative", "charge_plus", "charge_minus", "radical"]
+    )
+    def test_tools_with_an_icon_since_host_5_5_0(self, themed_window, mode):
+        from PySide6.QtGui import QAction
+
+        action = QAction("text", themed_window)
+        themed_window.init_manager.mode_actions = {mode: action}
+        # Host 5.4.0: a text button, which the style sheet colors.
+        _dark._tint_tool_icons(themed_window)
+        assert action.icon().isNull()
+        assert action.text() == "text"
+        # Host 5.5.0: a black icon.
+        action.setIcon(_icon("#000000"))
+        _dark._tint_tool_icons(themed_window)
+        assert (
+            action.icon().pixmap(32, 32).toImage().pixelColor(8, 8).name() == "#ffffff"
+        )
 
     def test_null_and_unavailable_icons_are_left_alone(self, themed_window):
         from PySide6.QtGui import QAction
