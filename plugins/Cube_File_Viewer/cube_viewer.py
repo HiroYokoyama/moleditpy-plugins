@@ -40,7 +40,7 @@ except ImportError:
     Geometry = None
     rdDetermineBonds = None
 
-PLUGIN_VERSION = "2026.12.29"
+PLUGIN_VERSION = "2026.12.30"
 PLUGIN_SUPPORTED_MOLEDITPY_VERSION = ">=5.0.0, <6.0.0"
 PLUGIN_AUTHOR = "HiroYokoyama"
 PLUGIN_DESCRIPTION = "Visualizes Gaussian Cube files (.cube) containing volumetric data (e.g., orbitals, densities)."
@@ -289,51 +289,31 @@ def read_cube(filename):
     return build_grid_from_meta(meta)
 
 
-def confirm_replacement(context, own_dock):
-    """Ask about unsaved changes, unless a viewer of ours already did."""
-    try:
-        widget = own_dock.widget() if own_dock is not None else None
-        if (
-            getattr(widget, "_closing", True) is False
-            and widget._previous_document is not None
-            and widget._bound_mol is context.current_molecule
-        ):
-            return True
-    except RuntimeError:
-        logging.debug("The registered viewer is already deleted.")
-    state = getattr(context.get_main_window(), "state_manager", None)
-    return state is None or state.check_unsaved_changes() is not False
+def confirm_new_document(mw):
+    """Let MoleditPy offer to save unsaved work; False if the user cancels."""
+    check = getattr(getattr(mw, "state_manager", None), "check_unsaved_changes", None)
+    return not callable(check) or bool(check())
 
 
-def remember_document(context):
-    """The structure, file and edit state that the cube replaces."""
-    mw = context.get_main_window()
+def clear_document(mw):
+    """Empty the document as File > New does, after confirm_new_document()."""
+    clear = getattr(getattr(mw, "edit_actions_manager", None), "clear_all", None)
+    if callable(clear):
+        clear(skip_check=True)
+
+
+def start_history(mw):
+    """Make the structure just drawn the first undo state of a saved document.
+
+    clear_document() leaves an empty document there, which the first undo would restore.
+    """
     state = getattr(mw, "state_manager", None)
-    ui = getattr(mw, "ui_manager", None)
-    return {
-        "mol": context.current_molecule,
-        "file": context.get_current_file(),
-        "unsaved": getattr(state, "has_unsaved_changes", False) is True,
-        "editable": getattr(ui, "is_2d_editable", True) is not False,
-        "xyz_derived": getattr(mw, "is_xyz_derived", False) is True,
-    }
-
-
-def restore_document(context, document):
-    """Put back what remember_document() recorded."""
-    mol = document["mol"]
-    context.get_main_window().is_xyz_derived = document.get("xyz_derived", False)
-    context.current_molecule = mol
-    context.set_current_file(document["file"])
-    if document["unsaved"]:
-        context.mark_project_modified()
-    ui = context.get_main_window().ui_manager
-    if document["editable"]:
-        ui.restore_ui_for_editing()
-        if mol is not None:
-            ui.enable_3d_features(True)
-    if mol is not None:
-        context.reset_3d_camera()
+    reset = getattr(state, "reset_undo_stack", None)
+    if not callable(reset):
+        return
+    reset()
+    mw.set_has_unsaved_changes(False)  # the reset marks the document as changed
+    state.update_window_title()
 
 
 def structure_positions(mol):
@@ -349,8 +329,9 @@ class CubeViewerDock(QDockWidget):
 
     def closeEvent(self, event):
         widget = self.widget()
-        if widget is not None:
-            widget.close_plugin()
+        if widget is not None and widget.close_plugin() is False:
+            event.ignore()
+            return
         super().closeEvent(event)
 
 
@@ -391,9 +372,6 @@ class CubeViewerWidget(QWidget):
         # orbital surface doesn't linger over the wrong geometry.
         self._bound_mol = None
         self._bound_positions = None
-        # What the cube replaced, given back when the viewer is closed.
-        self._previous_document = None
-        self._context = None
         self._meta = None
         self._structure_watch_timer = QTimer(self)
         self._structure_watch_timer.timeout.connect(self._check_structure_still_bound)
@@ -914,15 +892,15 @@ class CubeViewerWidget(QWidget):
         if self._bound_mol is None:
             return
         if not self._shows_bound_structure():
-            self._structure_watch_timer.stop()
             self._detach_stale_view()
 
-    def _detach_stale_view(self):
-        """Remove this cube's surfaces/dock without touching the (unrelated)
-        structure that has since replaced it in the main 3D view."""
+    def close_view(self):
+        """Remove this cube's surfaces and dock, and leave the document alone."""
         self._closing = True
         if getattr(self, "_initial_update_timer", None) is not None:
             self._initial_update_timer.stop()
+        if getattr(self, "_structure_watch_timer", None) is not None:
+            self._structure_watch_timer.stop()
         self.save_settings()
         try:
             if self.iso_actor_p:
@@ -935,6 +913,16 @@ class CubeViewerWidget(QWidget):
         except Exception as e:  # noqa: BLE001 - teardown must never raise
             logging.warning("[cube_viewer.py] silenced: %s", e)
 
+        if self.dock:
+            self.mw.removeDockWidget(self.dock)
+            self.dock.deleteLater()
+            self.dock = None
+
+        self.deleteLater()
+
+    def _detach_stale_view(self):
+        """Close the view and say that another structure is shown now."""
+        self.close_view()
         try:
             sb = self.mw.statusBar() if hasattr(self.mw, "statusBar") else None
             if sb:
@@ -943,13 +931,6 @@ class CubeViewerWidget(QWidget):
                 )
         except Exception as e:
             logging.warning("[cube_viewer.py] silenced: %s", e)
-
-        if self.dock:
-            self.mw.removeDockWidget(self.dock)
-            self.dock.deleteLater()
-            self.dock = None
-
-        self.deleteLater()
 
     def closeEvent(self, event):
         self._closing = True
@@ -961,39 +942,19 @@ class CubeViewerWidget(QWidget):
         super().closeEvent(event)
 
     def close_plugin(self):
-        self._closing = True
-        if getattr(self, "_initial_update_timer", None) is not None:
-            self._initial_update_timer.stop()
+        """Close the viewer and its document; False if the user cancels.
+
+        A structure that has replaced the cube's, or whose atoms were moved, is the
+        user's own work: only the viewer goes then.
+        """
         if self._bound_mol is not None and not self._shows_bound_structure():
             self._detach_stale_view()
-            return
-        if getattr(self, "_structure_watch_timer", None) is not None:
-            self._structure_watch_timer.stop()
-        self.save_settings()
-        try:
-            # Full cleanup
-            self.mw.plotter.clear()
-            if self._previous_document is not None:
-                restore_document(self._context, self._previous_document)
-            else:
-                self.mw.current_mol = None
-                self.mw.init_manager.current_file_path = None
-            self.mw.plotter.render()
-
-            # Restore UI state (restore_ui_for_editing lives on ui_manager, not mw)
-            if self._previous_document is None and hasattr(self.mw, "ui_manager") and hasattr(
-                self.mw.ui_manager, "restore_ui_for_editing"
-            ):
-                self.mw.ui_manager.restore_ui_for_editing()
-        except (RuntimeError, AttributeError, KeyError, ValueError) as _e:
-            logging.warning("[cube_viewer.py:636] silenced: %s", _e)
-
-        if self.dock:
-            self.mw.removeDockWidget(self.dock)
-            self.dock.deleteLater()
-            self.dock = None
-
-        self.deleteLater()
+            return True
+        if not confirm_new_document(self.mw):
+            return False
+        self.close_view()
+        clear_document(self.mw)
+        return True
 
 
 class ChargeDialog(QDialog):
@@ -1088,7 +1049,7 @@ def open_cube_viewer(context, fname):
             return False
 
         old_dock = context.get_window("main_panel")
-        if not confirm_replacement(context, old_dock):
+        if not confirm_new_document(main_window):
             return False
 
         # Create Molecule straight from the parsed coordinates
@@ -1126,14 +1087,14 @@ def open_cube_viewer(context, fname):
         if old_dock:
             try:
                 widget = old_dock.widget()
-                if hasattr(widget, "close_plugin"):
-                    widget.close_plugin()
+                if hasattr(widget, "close_view"):
+                    widget.close_view()
                 else:
                     old_dock.close()
             except (RuntimeError, AttributeError) as _e:
                 logging.warning("[cube_viewer.py:716] silenced: %s", _e)
 
-        previous = remember_document(context)
+        clear_document(main_window)
 
         # Set current molecular data using V3 context
         # This properly updates the state, enabling PNG export, XYZ tables, etc.
@@ -1155,6 +1116,8 @@ def open_cube_viewer(context, fname):
                 main_window.ui_manager.enter_3d_viewer_ui_mode()
             except Exception as _e:
                 logging.warning("[cube_viewer.py] silenced: %s", _e)
+
+        start_history(main_window)
 
         # Report bonds
         nb = mol.GetNumBonds() if mol else 0
@@ -1182,8 +1145,6 @@ def open_cube_viewer(context, fname):
         viewer = CubeViewerWidget(main_window, dock, grid, data_max=data_max)
         viewer.bind_structure(mol)
         viewer.bind_datasets(meta)
-        viewer._context = context
-        viewer._previous_document = previous
         dock.setWidget(viewer)
 
         main_window.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, dock)

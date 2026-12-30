@@ -666,7 +666,7 @@ def _fresh_mod():
 
 
 class TestOpenCubeViewer:
-    def test_existing_dock_with_close_plugin_uses_it(self, cube_file):
+    def test_existing_dock_with_close_view_uses_it(self, cube_file):
         mod = _fresh_mod()
         ctx = make_context()
         old_widget = MagicMock()
@@ -674,13 +674,13 @@ class TestOpenCubeViewer:
         old_dock.widget.return_value = old_widget
         ctx.get_window.return_value = old_dock
         mod.open_cube_viewer(ctx, str(cube_file))
-        old_widget.close_plugin.assert_called_once()
+        old_widget.close_view.assert_called_once()
         old_dock.close.assert_not_called()
 
-    def test_existing_dock_without_close_plugin_closes_dock(self, cube_file):
+    def test_existing_dock_without_close_view_closes_dock(self, cube_file):
         mod = _fresh_mod()
         ctx = make_context()
-        old_widget = MagicMock(spec=[])  # no close_plugin attribute
+        old_widget = MagicMock(spec=[])  # no close_view attribute
         old_dock = MagicMock()
         old_dock.widget.return_value = old_widget
         ctx.get_window.return_value = old_dock
@@ -699,7 +699,7 @@ class TestOpenCubeViewer:
         foreign_dock.widget.return_value = foreign_widget
         ctx.get_main_window.return_value.findChildren.return_value = [foreign_dock]
         mod.open_cube_viewer(ctx, str(cube_file))
-        foreign_widget.close_plugin.assert_called_once()
+        foreign_widget.close_view.assert_called_once()
 
     def test_registered_and_found_dock_is_closed_once(self, cube_file):
         mod = _fresh_mod()
@@ -711,7 +711,7 @@ class TestOpenCubeViewer:
         ctx.get_window.return_value = dock
         ctx.get_main_window.return_value.findChildren.return_value = [dock]
         mod.open_cube_viewer(ctx, str(cube_file))
-        widget.close_plugin.assert_called_once()
+        widget.close_view.assert_called_once()
 
     def test_viewer_already_closing_is_left_alone(self, cube_file):
         mod = _fresh_mod()
@@ -723,7 +723,7 @@ class TestOpenCubeViewer:
         dock.widget.return_value = widget
         ctx.get_main_window.return_value.findChildren.return_value = [dock]
         mod.open_cube_viewer(ctx, str(cube_file))
-        widget.close_plugin.assert_not_called()
+        widget.close_view.assert_not_called()
 
     def test_find_children_failure_falls_back_to_registered_window(self):
         mod = _fresh_mod()

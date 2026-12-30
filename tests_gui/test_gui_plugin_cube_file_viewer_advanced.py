@@ -710,13 +710,14 @@ class TestCubeViewerStructureWatch:
 
 
 class TestCubeViewerClose:
-    def test_close_plugin_removes_dock_and_clears_state(self, qapp):
+    def test_close_plugin_removes_dock_and_clears_the_document(self, qapp):
         w, ctx, mw, dock, grid = _make_viewer()
-        w._structure_watch_timer.stop()
-        w.close_plugin()
+        mw.edit_actions_manager = MagicMock()
+        assert w.close_plugin() is True
+        assert not w._structure_watch_timer.isActive()
         mw.removeDockWidget.assert_called_once_with(dock)
         assert w.dock is None
-        assert ctx.current_molecule is None
+        mw.edit_actions_manager.clear_all.assert_called_once_with(skip_check=True)
 
     def test_close_event_stops_timer_and_saves(self, qapp, tmp_path):
         w, ctx, mw, dock, grid = _make_viewer()
@@ -1348,17 +1349,17 @@ class TestCubeViewerResetAllExtra:
 
 
 class TestCubeViewerCloseAndDetachEffects:
-    def test_close_plugin_disables_effects_and_restores_ui(self, qapp):
+    def test_close_plugin_disables_effects_before_the_plotter_is_cleared(self, qapp):
         w, ctx, mw, dock, grid = _make_viewer()
-        w._structure_watch_timer.stop()
         w.use_edl = True
         w.use_shadows = True
         w.use_ssao = True
-        mw.init_manager = SimpleNamespace(current_file_path="x.cube")
-        mw.ui_manager = SimpleNamespace(restore_ui_for_editing=MagicMock())
+        mw.edit_actions_manager = MagicMock()
+        ctx.plotter.attach_mock(mw.edit_actions_manager.clear_all, "clear_all")
         w.close_plugin()
-        mw.ui_manager.restore_ui_for_editing.assert_called_once()
-        assert mw.init_manager.current_file_path is None
+        calls = [call[0] for call in ctx.plotter.mock_calls]
+        for effect in ("disable_eye_dome_lighting", "disable_shadows", "disable_ssao"):
+            assert calls.index(effect) < calls.index("clear_all")
 
     def test_detach_stale_view_disables_effects(self, qapp):
         w, ctx, mw, dock, grid = _make_viewer()

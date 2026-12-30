@@ -108,13 +108,16 @@ def test_failed_read_does_not_close_existing_viewer(path):
 
 @pytest.mark.parametrize("path", PATHS[:2], ids=lambda path: path.parent.name)
 def test_close_does_not_erase_a_replacement_molecule(path):
-    close = extract_function(path, "CubeViewerWidget", "close_plugin", {"logging": MagicMock()})
+    ask, clear = MagicMock(), MagicMock()
+    names = {"confirm_new_document": ask, "clear_document": clear}
+    close = extract_function(path, "CubeViewerWidget", "close_plugin", names)
     widget = MagicMock()
     widget._bound_mol = object()
     widget._shows_bound_structure.return_value = False
-    close(widget)
+    assert close(widget) is True
     widget._detach_stale_view.assert_called_once()
-    widget.plotter.clear.assert_not_called()
+    ask.assert_not_called()
+    clear.assert_not_called()
 
 
 def test_excess_data_conversion_is_bounded(module, tmp_path, monkeypatch):
