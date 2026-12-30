@@ -3256,7 +3256,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "Molden Analyzer",
-    "version": "1.4.0",
+    "version": "1.4.1",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_molden_analyzer",
@@ -3270,9 +3270,9 @@
       "matplotlib",
       "Pillow"
     ],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_molden_analyzer/releases/download/v1.4.0/molden_analyzer_1.4.0.zip",
-    "lastUpdated": "2026-12-28",
-    "sha256": "d1a8ecabf4593a31ef3bd150062845ca4cad2b9071deb05919525e478725750f",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_molden_analyzer/releases/download/v1.4.1/molden_analyzer_1.4.1.zip",
+    "lastUpdated": "2026-12-30",
+    "sha256": "163a2fee5f96a56c286d587e2617212f3d8c77c9003b25e377e442a991a23d0d",
     "firstAppeared": "2026-11-28",
     "supported_python_version": ">=3.9",
     "supported_os": [
