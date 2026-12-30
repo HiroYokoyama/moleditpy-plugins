@@ -3905,7 +3905,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "ELF Analyzer",
-    "version": "0.1.8",
+    "version": "0.1.9",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_elf_analyzer",
@@ -3918,9 +3918,9 @@
     "dependencies": [
       "matplotlib>=3.6.2"
     ],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_elf_analyzer/releases/download/v0.1.8/elf_analyzer_0.1.8.zip",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_elf_analyzer/releases/download/v0.1.9/elf_analyzer_0.1.9.zip",
     "lastUpdated": "2026-12-30",
-    "sha256": "847f93b2ef72a9c50b04ad0a32aa6a65ad0c754af9926509279aabc770b934a4",
+    "sha256": "69ca56ce4a70f2392ffb04087af3c62da27d7b869edbe126c15855ae7606afb2",
     "firstAppeared": "2026-12-28",
     "supported_python_version": ">=3.9",
     "supported_os": [
