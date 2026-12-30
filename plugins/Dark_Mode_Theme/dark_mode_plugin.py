@@ -4,6 +4,7 @@ dark_mode_plugin.py
 A plugin that automatically applies a dark mode stylesheet to MoleditPy upon loading.
 
 2026.10.30: Preserve saved settings and tint toolbar icons only in memory.
+2026.12.30: Tint the tool icons that MoleditPy 5.5.0 adds.
 """
 
 import logging
@@ -13,7 +14,7 @@ from typing import Any
 from PySide6.QtCore import QTimer
 from PySide6.QtGui import QColor, QIcon, QPainter
 
-PLUGIN_VERSION = "2026.10.30"
+PLUGIN_VERSION = "2026.12.30"
 PLUGIN_SUPPORTED_MOLEDITPY_VERSION = ">=5.0.0, <6.0.0"
 PLUGIN_AUTHOR = "HiroYokoyama"
 PLUGIN_DESCRIPTION = "A plugin that automatically applies a dark mode stylesheet to MoleditPy upon loading."
@@ -33,6 +34,12 @@ _TOOL_ICON_MODES = (
     "bond_2_5",
     "template_benzene",
     "chain",
+    # Icons since MoleditPy 5.5.0; text buttons, or absent, before that.
+    "select",
+    "bond_dative",
+    "charge_plus",
+    "charge_minus",
+    "radical",
 ) + tuple(f"template_{n}" for n in range(3, 10))
 
 

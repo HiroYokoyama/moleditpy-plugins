@@ -12,6 +12,7 @@ from __future__ import annotations
 import __future__
 import ast
 import base64
+import importlib.util
 import json
 import logging
 import os
@@ -105,6 +106,19 @@ def _host_class(ui_dir, file_name, class_name, methods, namespace):
     return namespace[class_name]
 
 
+def _save_path_functions(ui_dir):
+    """The host's own checks of a save path, which hosts since 5.5.0 have."""
+    path = ui_dir / "save_path.py"
+    if not path.exists():
+        return {}
+    spec = importlib.util.spec_from_file_location("_host_save_path", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return {
+        name: getattr(module, name) for name in ("check_writable", "complete_save_path")
+    }
+
+
 class _Slots:
     """A manager of which only the signal connections of the menu are used."""
 
@@ -127,6 +141,7 @@ def host(qapp, app_src_path, monkeypatch):
     )
 
     ui_dir = app_src_path / "moleditpy" / "ui"
+    save_path_functions = _save_path_functions(ui_dir)
 
     def add_menu(parent, title):
         menu = QMenu(title, parent)
@@ -150,6 +165,7 @@ def host(qapp, app_src_path, monkeypatch):
             os=os,
             stat=stat,
             tempfile=tempfile,
+            **save_path_functions,
         )
 
     win = QMainWindow()
@@ -172,10 +188,13 @@ def host(qapp, app_src_path, monkeypatch):
             "_get_default_basename",
         },
     )
+    state_methods = {"check_unsaved_changes", "update_window_title"}
+    if "def reset_plugin_data(" in (ui_dir / "app_state.py").read_text("utf-8"):
+        state_methods.add("reset_plugin_data")  # since host 5.5.0
     state = win.state_manager = manager(
         "app_state.py",
         "StateManager",
-        {"check_unsaved_changes", "update_window_title"},
+        state_methods,
         data=SimpleNamespace(atoms=[]),
         has_unsaved_changes=False,
         create_json_data=lambda: {"atoms": list(state.data.atoms)},
@@ -294,6 +313,7 @@ def _build_file_menu(ui_dir, namespace, win, menu_owner):
     init.current_file_path = None
     init.settings_dirty = False
     init.settings = {}
+    init.save_settings = lambda: None
     init.scene = MagicMock()
     init.view_2d = None
 
