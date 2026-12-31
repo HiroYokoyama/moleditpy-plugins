@@ -1381,7 +1381,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "ORCA Result Analyzer",
-    "version": "6.9.2",
+    "version": "6.10.0",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "description": "Comprehensive analyzer for ORCA output files (.out). Includes Vibrational, MO, TDDFT, and NMR analysis.",
@@ -1395,10 +1395,10 @@
       "Pillow"
     ],
     "optional_dependencies": [],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_orca_result_analyzer_plugin/releases/download/v6.9.2/orca_result_analyzer_6.9.2.zip",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_orca_result_analyzer_plugin/releases/download/v6.10.0/orca_result_analyzer_6.10.0.zip",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_orca_result_analyzer_plugin",
-    "lastUpdated": "2026-12-30",
-    "sha256": "bd4a9893f258d7c3f1825aa61da576b51f1acb485b49a0efe6fc1880fafe6d5c",
+    "lastUpdated": "2026-12-31",
+    "sha256": "f280435f30b0df5f7b9021fb3db47c2c6fcc9597658a4ba7eeeeb8893de7e462",
     "firstAppeared": "2026-01-27",
     "supported_python_version": ">=3.9",
     "supported_os": [
