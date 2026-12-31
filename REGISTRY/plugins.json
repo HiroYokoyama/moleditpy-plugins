@@ -3936,7 +3936,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "Fukui Function Analyzer",
-    "version": "0.1.9",
+    "version": "0.2.0",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_fukui_analyzer",
@@ -3947,9 +3947,9 @@
       "Wavefunction"
     ],
     "dependencies": [],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_fukui_analyzer/releases/download/v0.1.9/fukui_analyzer_0.1.9.zip",
-    "lastUpdated": "2026-12-30",
-    "sha256": "eb41c748c09c5a69f8818ef8981ed6d763acdde8c97f6ee3da54d68f84fc82a9",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_fukui_analyzer/releases/download/v0.2.0/fukui_analyzer_0.2.0.zip",
+    "lastUpdated": "2026-12-31",
+    "sha256": "f07412837a7df5f1ef2889694bf3aeb07162a0ac681c14c2a2d3e571a1d64599",
     "firstAppeared": "2026-12-28",
     "supported_python_version": ">=3.9",
     "supported_os": [
