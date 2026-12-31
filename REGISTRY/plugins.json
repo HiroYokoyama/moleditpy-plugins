@@ -1148,7 +1148,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "PySCF Calculator",
-    "version": "5.1.7",
+    "version": "5.1.8",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "description": "Perform PySCF quantum chemistry calculations directly in MoleditPy. Features: Single Point Energy (RHF/UHF/DFT), Geometry Optimization (GeomeTRIC/Berny), Frequency Analysis, and interactive 3D visualization of Molecular Orbitals (HOMO/LUMO) and Electrostatic Potential (ESP) mapped on Density surfaces.",
@@ -1165,10 +1165,10 @@
       "pyscf-dispersion",
       "pyberny"
     ],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_pyscf-calculator/releases/download/v5.1.7/pyscf_calculator_5.1.7.zip",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_pyscf-calculator/releases/download/v5.1.8/pyscf_calculator_5.1.8.zip",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_pyscf-calculator",
-    "lastUpdated": "2026-12-29",
-    "sha256": "e4c368caaa87922f64d2c00569ccb3250889c3645b3e6605d706aad16fec4010",
+    "lastUpdated": "2026-12-31",
+    "sha256": "2d231774b1a505e0e98d345b7c8fc0fe9b8538611a6805e8995b3ba573b2338b",
     "firstAppeared": "2026-01-09",
     "supported_python_version": ">=3.9, <3.15",
     "supported_os": [
