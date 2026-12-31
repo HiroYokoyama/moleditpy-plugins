@@ -3845,7 +3845,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "NCI Analyzer",
-    "version": "0.2.0",
+    "version": "1.0.0",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_nci_analyzer",
@@ -3858,9 +3858,9 @@
     "dependencies": [
       "matplotlib>=3.6.2"
     ],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_nci_analyzer/releases/download/v0.2.0/nci_analyzer_0.2.0.zip",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_nci_analyzer/releases/download/v1.0.0/nci_analyzer_1.0.0.zip",
     "lastUpdated": "2026-12-31",
-    "sha256": "617bf02d57fb74cd29f36d06b50cb773398cc33884105a9a1490e452e3b92be4",
+    "sha256": "7abe49cc68b8bcef8a65ef03c6068025d2de05b3ce81e2597696430819478158",
     "firstAppeared": "2026-12-28",
     "supported_python_version": ">=3.9",
     "supported_os": [
