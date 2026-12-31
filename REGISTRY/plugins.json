@@ -3965,7 +3965,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "IGMH Analyzer",
-    "version": "0.3.0",
+    "version": "1.0.0",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_igmh_analyzer",
@@ -3978,9 +3978,9 @@
     "dependencies": [
       "matplotlib>=3.6.2"
     ],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_igmh_analyzer/releases/download/v0.3.0/igmh_analyzer_0.3.0.zip",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_igmh_analyzer/releases/download/v1.0.0/igmh_analyzer_1.0.0.zip",
     "lastUpdated": "2026-12-31",
-    "sha256": "5f695b40a29236672084b392151d3f37b057dfac522486efa914b60445dab68e",
+    "sha256": "fba22162f80afd7ab2f88f4b75d59fa24ff51e1c5adebd55d598b760798e08e2",
     "firstAppeared": "2026-12-28",
     "supported_python_version": ">=3.9",
     "supported_os": [
