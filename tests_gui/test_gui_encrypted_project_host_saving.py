@@ -189,8 +189,10 @@ def host(qapp, app_src_path, monkeypatch):
         },
     )
     state_methods = {"check_unsaved_changes", "update_window_title"}
-    if "def reset_plugin_data(" in (ui_dir / "app_state.py").read_text("utf-8"):
-        state_methods.add("reset_plugin_data")  # since host 5.5.0
+    app_state = (ui_dir / "app_state.py").read_text("utf-8")
+    for name in ("reset_plugin_data", "project_written"):  # since host 5.5.0
+        if f"def {name}(" in app_state:
+            state_methods.add(name)
     state = win.state_manager = manager(
         "app_state.py",
         "StateManager",
