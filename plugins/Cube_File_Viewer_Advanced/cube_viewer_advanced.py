@@ -45,7 +45,7 @@ except ImportError:
 __author__ = "HiroYokoyama"
 PLUGIN_AUTHOR = __author__
 PLUGIN_NAME = "Cube File Viewer Advanced"
-PLUGIN_VERSION = "2026.12.30"
+PLUGIN_VERSION = "2027.01.01"
 PLUGIN_SUPPORTED_MOLEDITPY_VERSION = ">=5.0.0, <6.0.0"
 PLUGIN_DESCRIPTION = "Advanced 3D visualization for Gaussian Cube files with PBR, SSAO, and other effects."
 PLUGIN_CONTEXT = None
@@ -354,6 +354,84 @@ class FlexibleDoubleSpinBox(QDoubleSpinBox):
         return text
 
 
+#: Mostly ambient light: the surface keeps its color where it turns away from the light.
+SOFT = {"ambient": 0.65, "diffuse": 0.25, "specular": 0.0}
+
+
+class SoftShadingCheck(QCheckBox):
+    """Changes the material of the actors called *names* in the 3D view while checked.
+
+    The actors get their own values back when it is unchecked. Nothing else in the 3D
+    view is changed, and the option is not stored anywhere. *row* is the line with
+    the boxes of the values, to be placed below the check box.
+    """
+
+    def __init__(self, context, names):
+        super().__init__("Soft shading")
+        self._context, self._names = context, names
+        self._before = {}  # name: (changed actor, its own values)
+        self.setToolTip(
+            "Draw the isosurface with weaker shadows, so that it looks brighter.\n"
+            "Not saved: off again when the window is closed."
+        )
+        self.spins = {}
+        self.row = QHBoxLayout()
+        for key, tip in (
+            ("ambient", "Light that reaches every part of the surface equally"),
+            ("diffuse", "Light that depends on the direction of the surface"),
+            ("specular", "Bright highlights"),
+        ):
+            spin = self.spins[key] = QDoubleSpinBox()
+            spin.setDecimals(2)
+            spin.setRange(0.0, 1.0)
+            spin.setSingleStep(0.05)
+            spin.setValue(SOFT[key])
+            spin.setToolTip(tip)
+            spin.valueChanged.connect(self._on_changed)
+            for widget in (QLabel(f"{key.capitalize()}:"), spin):
+                self.row.addWidget(widget)
+                widget.setEnabled(False)
+                self.toggled.connect(widget.setEnabled)
+        self.row.addStretch(1)
+        self.toggled.connect(self._on_changed)
+
+    def apply(self):
+        """Set the material of the surfaces; call this after drawing them."""
+        plotter = self._context.plotter
+        if plotter is None:
+            return
+        for name in self._names:
+            changed, own = self._before.pop(name, (None, None))
+            actor = plotter.actors.get(name)
+            if actor is None:
+                continue
+            if self.isChecked():
+                if changed is not actor:
+                    own = {key: getattr(actor.prop, key) for key in SOFT}
+                self._before[name] = actor, own
+                values = {key: spin.value() for key, spin in self.spins.items()}
+            elif changed is actor:
+                values = own
+            else:
+                continue
+            for key, value in values.items():
+                setattr(actor.prop, key, value)
+
+    def _on_changed(self):
+        try:
+            self.apply()
+            if self._context.plotter is not None:
+                self._context.plotter.render()
+        except RuntimeError:  # the 3D view is already gone
+            self._before.clear()
+
+    def reset(self):
+        """Switch the option off; call this before the window is closed."""
+        self.setChecked(False)
+        for key, spin in self.spins.items():
+            spin.setValue(SOFT[key])
+
+
 class CubeViewerWidget(QWidget):
     def __init__(self, context, dock_widget, grid, data_max=1.0):
         super().__init__(context.get_main_window())
@@ -580,6 +658,15 @@ class CubeViewerWidget(QWidget):
         opacity_layout.addWidget(self.opacity_slider)
 
         layout.addLayout(opacity_layout)
+
+        self.soft_check = SoftShadingCheck(self, ("cube_iso_p", "cube_iso_n"))
+        self.soft_check.setToolTip(
+            "Draw the isosurface with weaker shadows, so that it looks brighter.\n"
+            "Stored in presets only: off again when the viewer is closed.\n"
+            "Not available with PBR, which has its own material."
+        )
+        layout.addWidget(self.soft_check)
+        layout.addLayout(self.soft_check.row)
 
         # --- Style Controls ---
         style_layout = QHBoxLayout()
@@ -1193,6 +1280,7 @@ class CubeViewerWidget(QWidget):
                         iso_n, color="black", line_width=2.0
                     )
 
+            self.soft_check.apply()
             self.iso_note.setText(
                 ""
                 if iso_p.n_points > 0 or iso_n.n_points > 0
@@ -1272,6 +1360,9 @@ class CubeViewerWidget(QWidget):
         self.use_pbr = checked
         self.slider_metallic.setEnabled(checked)
         self.slider_roughness.setEnabled(checked)
+        if checked:
+            self.soft_check.setChecked(False)
+        self.soft_check.setEnabled(not checked)
 
         # Removed MessageBox as requested by user
         if checked and not self.env_texture_path:
@@ -1645,6 +1736,11 @@ class CubeViewerWidget(QWidget):
             "light_intensity": self.light_intensity,
             "smooth_shading": self.check_smooth.isChecked(),
             "style": self.combo_style.currentText(),
+            "soft_shading": (
+                {key: spin.value() for key, spin in self.soft_check.spins.items()}
+                if self.soft_check.isChecked()
+                else None
+            ),
         }
 
         self.presets[name] = current_data
@@ -1712,6 +1808,15 @@ class CubeViewerWidget(QWidget):
             self.check_pbr.setChecked(
                 self.use_pbr
             )  # This triggers toggle signal -> Enable/Disable sliders
+
+        # Presets without the entry were saved with the normal material.
+        self.soft_check.reset()
+        soft = settings.get("soft_shading")
+        if isinstance(soft, dict) and not self.use_pbr:
+            for key, spin in self.soft_check.spins.items():
+                if isinstance(soft.get(key), (int, float)):
+                    spin.setValue(soft[key])
+            self.soft_check.setChecked(True)
 
         if "env_texture_path" in settings:
             self.env_texture_path = settings["env_texture_path"]
@@ -1987,6 +2092,8 @@ class CubeViewerWidget(QWidget):
             self.opacity_spin.setValue(0.4)
             self.opacity_slider.setValue(40)
 
+            self.soft_check.reset()
+
             # 4. Reset Style
             self.combo_style.setCurrentIndex(0)  # Surface
             self.check_smooth.setChecked(True)
@@ -2110,6 +2217,7 @@ class CubeViewerWidget(QWidget):
         if getattr(self, "_structure_watch_timer", None) is not None:
             self._structure_watch_timer.stop()
         self.save_settings()
+        self.soft_check.reset()
         # Off before anything clears the plotter, or VTK warns about an unbound FBO.
         try:
             if self.use_edl:
@@ -2168,6 +2276,7 @@ class CubeViewerWidget(QWidget):
         if getattr(self, "_structure_watch_timer", None) is not None:
             self._structure_watch_timer.stop()
         self.save_settings()
+        self.soft_check.reset()
         super().closeEvent(event)
 
     def close_plugin(self):

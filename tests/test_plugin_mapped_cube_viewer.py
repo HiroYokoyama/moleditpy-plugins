@@ -386,6 +386,8 @@ def _widget_stub(iso_val=0.002, opacity=0.4, min_v=-0.1, max_v=0.1,
         ),
         cmap_combo=SimpleNamespace(currentText=lambda: "jet_r"),
         actor=actor,
+        bar_check=SimpleNamespace(isChecked=lambda: True),
+        soft_check=MagicMock(),
         warning_label=MagicMock(),
         context=SimpleNamespace(plotter=plotter),
     )
@@ -469,6 +471,7 @@ class TestCloseView:
             close=MagicMock(),
             deleteLater=MagicMock(),
             _structure_watch_timer=MagicMock(),
+            soft_check=MagicMock(),
         )
         cleanup = extract_function(MAPPED_PATH, "MappedWidget", "_remove_surface", {})
         stub._remove_surface = lambda: cleanup(stub)

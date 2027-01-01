@@ -1584,3 +1584,139 @@ class TestCubeViewerPresetActivatedWithMolecule:
         idx = w.combo_presets.findText("Preset2")
         w.combo_presets.setCurrentIndex(idx)
         w.on_preset_activated(idx)  # must not raise
+
+
+# ===========================================================================
+# Soft shading
+# ===========================================================================
+
+OWN_MATERIAL = {"ambient": 0.1, "diffuse": 0.9, "specular": 0.2}
+SOFT_MATERIAL = {"ambient": 0.65, "diffuse": 0.25, "specular": 0.0}
+
+
+class _MaterialPlotter(MagicMock):
+    """Keeps actors with a material by name."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.actors = {"atoms": self.actor()}
+        self.add_mesh = MagicMock(side_effect=self._add)
+        self.remove_actor = MagicMock(side_effect=self._remove)
+
+    def _get_child_mock(self, **kwargs):
+        return MagicMock(**kwargs)
+
+    @staticmethod
+    def actor():
+        return SimpleNamespace(prop=SimpleNamespace(**OWN_MATERIAL))
+
+    def _add(self, mesh, name, **kwargs):
+        assert not set(kwargs) & set(OWN_MATERIAL)
+        self.actors[name] = self.actor()
+        return self.actors[name]
+
+    def _remove(self, actor):
+        for name in [k for k, v in self.actors.items() if k == actor or v is actor]:
+            del self.actors[name]
+
+
+def _materials(plotter, names):
+    assert vars(plotter.actors["atoms"].prop) == OWN_MATERIAL
+    return [vars(plotter.actors[name].prop) for name in names]
+
+
+class TestCubeViewerSoftShading:
+    NAMES = ("cube_iso_p", "cube_iso_n")
+
+    @pytest.fixture
+    def viewer(self, qapp):
+        w, ctx, mw, dock, grid = _make_viewer()
+        w.plotter = _MaterialPlotter()
+        w.update_iso()
+        yield w, w.plotter
+        _teardown_viewer(w)
+
+    def _saved_preset(self, w, monkeypatch, name):
+        monkeypatch.setattr(
+            _cube_adv.QInputDialog, "getText", lambda *a, **k: (name, True)
+        )
+        w.save_preset()
+        return w.presets[name]
+
+    def test_changes_only_the_surfaces_and_survives_a_redraw(self, viewer):
+        w, plotter = viewer
+        assert not w.soft_check.isChecked()
+        assert _materials(plotter, self.NAMES) == [OWN_MATERIAL] * 2
+        drawn = plotter.actors["cube_iso_p"]
+        w.soft_check.setChecked(True)
+        assert plotter.actors["cube_iso_p"] is drawn
+        assert _materials(plotter, self.NAMES) == [SOFT_MATERIAL] * 2
+        w.opacity_spin.setValue(0.7)
+        assert plotter.actors["cube_iso_p"] is not drawn
+        assert _materials(plotter, self.NAMES) == [SOFT_MATERIAL] * 2
+        w.soft_check.setChecked(False)
+        assert _materials(plotter, self.NAMES) == [OWN_MATERIAL] * 2
+
+    def test_not_available_with_pbr(self, viewer):
+        w, plotter = viewer
+        w.soft_check.setChecked(True)
+        w.check_pbr.setChecked(True)
+        assert not w.soft_check.isChecked() and not w.soft_check.isEnabled()
+        assert _materials(plotter, self.NAMES) == [OWN_MATERIAL] * 2
+        w.check_pbr.setChecked(False)
+        assert w.soft_check.isEnabled() and not w.soft_check.isChecked()
+
+    def test_reset_all_switches_it_off(self, viewer):
+        w, plotter = viewer
+        w.soft_check.setChecked(True)
+        w.soft_check.spins["ambient"].setValue(0.3)
+        w.on_reset_all()
+        assert not w.soft_check.isChecked()
+        assert w.soft_check.spins["ambient"].value() == 0.65
+        assert _materials(plotter, self.NAMES) == [OWN_MATERIAL] * 2
+
+    @pytest.mark.parametrize("leave", ["close", "close_view"])
+    def test_ends_with_the_viewer_and_is_not_a_stored_setting(
+        self, viewer, leave, tmp_path
+    ):
+        import json
+
+        w, plotter = viewer
+        path = tmp_path / "settings.json"
+        w.get_settings_path = lambda: str(path)
+        w.soft_check.setChecked(True)
+        drawn = [plotter.actors[name] for name in self.NAMES]
+        getattr(w, leave)()
+        assert not w.soft_check.isChecked()
+        assert [vars(actor.prop) for actor in drawn] == [OWN_MATERIAL] * 2
+        stored = json.loads(path.read_text(encoding="utf-8"))
+        assert not any("soft" in key for key in stored)
+
+        again, *_ = _make_viewer()
+        again.get_settings_path = lambda: str(path)
+        again.load_settings()
+        assert not again.soft_check.isChecked()
+        _teardown_viewer(again)
+
+    def test_presets_keep_it(self, viewer, monkeypatch, tmp_path):
+        w, plotter = viewer
+        w.get_settings_path = lambda: str(tmp_path / "settings.json")
+        assert self._saved_preset(w, monkeypatch, "plain")["soft_shading"] is None
+        w.soft_check.setChecked(True)
+        w.soft_check.spins["diffuse"].setValue(0.4)
+        chosen = {**SOFT_MATERIAL, "diffuse": 0.4}
+        soft = self._saved_preset(w, monkeypatch, "soft")
+        assert soft["soft_shading"] == chosen
+
+        for other in ("plain", "Default"):  # one without the entry as well
+            w.load_preset_settings(w.presets[other])
+            assert not w.soft_check.isChecked()
+            assert _materials(plotter, self.NAMES) == [OWN_MATERIAL] * 2
+            w.load_preset_settings(soft)
+            assert w.soft_check.isChecked()
+            assert _materials(plotter, self.NAMES) == [chosen] * 2
+        w.load_preset_settings({**soft, "use_pbr": True})
+        assert not w.soft_check.isChecked()
+        w.load_preset_settings({"use_pbr": False, "soft_shading": {"ambient": "x"}})
+        assert w.soft_check.isChecked()
+        assert w.soft_check.spins["ambient"].value() == 0.65
