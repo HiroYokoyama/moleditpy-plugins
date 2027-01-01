@@ -3845,7 +3845,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "NCI Analyzer",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_nci_analyzer",
@@ -3858,9 +3858,9 @@
     "dependencies": [
       "matplotlib>=3.6.2"
     ],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_nci_analyzer/releases/download/v1.0.0/nci_analyzer_1.0.0.zip",
-    "lastUpdated": "2026-12-31",
-    "sha256": "7abe49cc68b8bcef8a65ef03c6068025d2de05b3ce81e2597696430819478158",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_nci_analyzer/releases/download/v1.1.0/nci_analyzer_1.1.0.zip",
+    "lastUpdated": "2027-01-01",
+    "sha256": "2ef0aedca5872902e41235f4d9b22a5044605383352cab5ca309cef01d5dbc0d",
     "firstAppeared": "2026-12-28",
     "supported_python_version": ">=3.9",
     "supported_os": [
@@ -3876,7 +3876,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "ESP Analyzer",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_esp_analyzer",
@@ -3887,9 +3887,9 @@
       "Wavefunction"
     ],
     "dependencies": [],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_esp_analyzer/releases/download/v1.0.0/esp_analyzer_1.0.0.zip",
-    "lastUpdated": "2026-12-31",
-    "sha256": "5bac05c10c32701d47854a0acbc9ef6e7f89b11213820c1dcd1980657806e13b",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_esp_analyzer/releases/download/v1.1.0/esp_analyzer_1.1.0.zip",
+    "lastUpdated": "2027-01-01",
+    "sha256": "ad57af0389c930d86fb7e3f8f88aacdf8ba4e48c2027c42d37f67b6d7c543248",
     "firstAppeared": "2026-12-28",
     "supported_python_version": ">=3.9",
     "supported_os": [
@@ -3965,7 +3965,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "IGMH Analyzer",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_igmh_analyzer",
@@ -3978,9 +3978,9 @@
     "dependencies": [
       "matplotlib>=3.6.2"
     ],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_igmh_analyzer/releases/download/v1.0.0/igmh_analyzer_1.0.0.zip",
-    "lastUpdated": "2026-12-31",
-    "sha256": "fba22162f80afd7ab2f88f4b75d59fa24ff51e1c5adebd55d598b760798e08e2",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_igmh_analyzer/releases/download/v1.1.0/igmh_analyzer_1.1.0.zip",
+    "lastUpdated": "2027-01-01",
+    "sha256": "d9873a9aff3b45076a72e167cbc28af8926b80ace1e4ea45f860f9f42bc592cf",
     "firstAppeared": "2026-12-28",
     "supported_python_version": ">=3.9",
     "supported_os": [
