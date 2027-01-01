@@ -3044,7 +3044,7 @@
     "visible": true,
     "supported_moleditpy_version": ">=5.0.0, <6.0.0",
     "name": "Trajectory Analysis",
-    "version": "0.1.8",
+    "version": "0.2.0",
     "author": "HiroYokoyama",
     "authorUrl": "https://github.com/HiroYokoyama",
     "projectUrl": "https://github.com/HiroYokoyama/moleditpy_trajectory_analysis",
@@ -3057,9 +3057,9 @@
     "optional_dependencies": [
       "matplotlib"
     ],
-    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_trajectory_analysis/releases/download/v0.1.8/trajectory_analysis_0.1.8.zip",
-    "lastUpdated": "2026-12-23",
-    "sha256": "f8b3bf70325352de18dc1777aefffdc1270b1a2a3908a579ecde7260219a99f4",
+    "downloadUrl": "https://github.com/HiroYokoyama/moleditpy_trajectory_analysis/releases/download/v0.2.0/trajectory_analysis_0.2.0.zip",
+    "lastUpdated": "2027-01-01",
+    "sha256": "ce39732cba20bf93ceafea976abe95d21e21b9ec81e73329e31b4c52e6c9b1a8",
     "firstAppeared": "2026-11-26",
     "supported_python_version": ">=3.10",
     "supported_os": [
