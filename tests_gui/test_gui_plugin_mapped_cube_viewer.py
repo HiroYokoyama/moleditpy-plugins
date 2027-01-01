@@ -696,3 +696,93 @@ class TestRunEntryPoint:
         with mock_chemistry_imports():
             _mapped.run(mw)
         called.assert_called_once()
+
+
+# ===========================================================================
+# Soft shading
+# ===========================================================================
+
+OWN_MATERIAL = {"ambient": 0.1, "diffuse": 0.9, "specular": 0.2}
+SOFT_MATERIAL = {"ambient": 0.65, "diffuse": 0.25, "specular": 0.0}
+
+
+class _MaterialPlotter(MagicMock):
+    """Keeps actors with a material by name."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.actors = {"atoms": self.actor()}
+        self.add_mesh = MagicMock(side_effect=self._add)
+        self.remove_actor = MagicMock(side_effect=self._remove)
+
+    def _get_child_mock(self, **kwargs):
+        return MagicMock(**kwargs)
+
+    @staticmethod
+    def actor():
+        return SimpleNamespace(prop=SimpleNamespace(**OWN_MATERIAL))
+
+    def _add(self, mesh, name, **kwargs):
+        assert not set(kwargs) & set(OWN_MATERIAL)
+        self.actors[name] = self.actor()
+        return self.actors[name]
+
+    def _remove(self, actor):
+        for name in [k for k, v in self.actors.items() if k == actor or v is actor]:
+            del self.actors[name]
+
+
+def _materials(plotter, names):
+    assert vars(plotter.actors["atoms"].prop) == OWN_MATERIAL
+    return [vars(plotter.actors[name].prop) for name in names]
+
+
+class TestMappedWidgetAppearance:
+    NAMES = ("mapped_mesh_dock",)
+
+    def _widget(self):
+        ctx = MagicMock()
+        ctx.get_main_window.return_value = _make_mw()
+        ctx.plotter = _MaterialPlotter()
+        return _mapped.MappedWidget(ctx, MagicMock(), *_make_grids()), ctx.plotter
+
+    def test_soft_shading_changes_only_the_surface(self, qapp):
+        w, plotter = self._widget()
+        spins = w.soft_check.spins
+        assert not w.soft_check.isChecked()
+        assert not any(spin.isEnabled() for spin in spins.values())
+        assert _materials(plotter, self.NAMES) == [OWN_MATERIAL]
+        drawn = plotter.actors["mapped_mesh_dock"]
+        w.soft_check.setChecked(True)
+        assert plotter.actors["mapped_mesh_dock"] is drawn
+        assert all(spin.isEnabled() for spin in spins.values())
+        assert _materials(plotter, self.NAMES) == [SOFT_MATERIAL]
+        spins["ambient"].setValue(0.5)
+        w.opacity_spin.setValue(0.7)
+        assert plotter.actors["mapped_mesh_dock"] is not drawn
+        assert _materials(plotter, self.NAMES) == [{**SOFT_MATERIAL, "ambient": 0.5}]
+        w.soft_check.setChecked(False)
+        assert _materials(plotter, self.NAMES) == [OWN_MATERIAL]
+        w.destroy()
+
+    @pytest.mark.parametrize("leave", ["close", "close_view"])
+    def test_soft_shading_ends_with_the_viewer(self, qapp, leave):
+        w, plotter = self._widget()
+        w.soft_check.setChecked(True)
+        drawn = plotter.actors["mapped_mesh_dock"]
+        getattr(w, leave)()
+        assert not w.soft_check.isChecked()
+        assert vars(drawn.prop) == OWN_MATERIAL
+        assert list(plotter.actors) == ["atoms"]
+
+    def test_color_bar_can_be_switched_off(self, qapp):
+        w, plotter = self._widget()
+        assert w.bar_check.isChecked()
+        assert plotter.add_mesh.call_args.kwargs["show_scalar_bar"] is True
+        w.bar_check.setChecked(False)
+        assert plotter.add_mesh.call_args.kwargs["show_scalar_bar"] is False
+        w.opacity_spin.setValue(0.7)
+        assert plotter.add_mesh.call_args.kwargs["show_scalar_bar"] is False
+        w.bar_check.setChecked(True)
+        assert plotter.add_mesh.call_args.kwargs["show_scalar_bar"] is True
+        w.destroy()

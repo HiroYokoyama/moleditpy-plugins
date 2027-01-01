@@ -470,6 +470,7 @@ def _widget_self(**overrides):
     fake.opacity_slider = MagicMock()
     fake.combo_style = FakeCombo("Surface")
     fake.check_smooth = FakeCheck(False)
+    fake.soft_check = MagicMock()
     fake.opacity_label = FakeLabel()
     fake.iso_note = FakeLabel()
     fake.iso_actor_p = None

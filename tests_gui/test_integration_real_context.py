@@ -75,6 +75,14 @@ _SKIP_INIT = _EXEMPT | _EXEMPT_NEEDS_REAL_MW
 _INIT_PLUGINS = visible_py_plugins(entry_point="initialize")
 
 
+@pytest.fixture(autouse=True)
+def _no_delayed_calls(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Drop what initialize() schedules for later: it would run in another test."""
+    from PySide6.QtCore import QTimer
+
+    monkeypatch.setattr(QTimer, "singleShot", staticmethod(lambda *args: None))
+
+
 def _menu_calls(mgr: Any) -> list[tuple[str, Any]]:
     """
     Return [(path, callback), …] from mgr.register_menu_action call records.
